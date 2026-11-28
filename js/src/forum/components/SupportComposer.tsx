@@ -55,7 +55,7 @@ export default class SupportComposer<CustomAttrs extends ISupportComposerAttrs =
       this.attrs.canPostInternal && this.isInternal
         ? extractText(app.translator.trans('linkrobins-support.forum.reply.internal_placeholder'))
         : this.attrs.placeholder;
-    this.$('.TextEditor-editor').attr('placeholder', placeholder || '');
+    this.element.querySelector('.TextEditor-editor')?.setAttribute('placeholder', placeholder || '');
   }
 
   onremove(vnode: any) {
