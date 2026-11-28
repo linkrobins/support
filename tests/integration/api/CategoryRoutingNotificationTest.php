@@ -54,6 +54,8 @@ class CategoryRoutingNotificationTest extends TestCase
             'group_permission' => [
                 ['group_id' => 100, 'permission' => 'lr-support.handle_tickets'],
                 ['group_id' => 101, 'permission' => 'lr-support.handle_tickets'],
+                // Some tests open two tickets as the same member; skip the ticket creation cooldown.
+                ['group_id' => 3, 'permission' => 'postWithoutThrottle'],
             ],
             'linkrobins_support_categories' => [
                 [
