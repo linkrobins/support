@@ -1,6 +1,6 @@
 <x-mail::plain.notification>
 <x-slot:body>
-{{ $translator->trans('linkrobins-support.email.new_reply_body', ['name' => $blueprint->getFromUser()?->display_name ?? $translator->trans('linkrobins-support.email.from_support')]) }}
+{{ $translator->trans((int) $blueprint->reply->ticket?->user_id === (int) $user->id ? 'linkrobins-support.email.new_reply_body' : 'linkrobins-support.email.new_reply_body_other', ['name' => $blueprint->getFromUser()?->display_name ?? $translator->trans('linkrobins-support.email.from_support')]) }}
 
   {{ $blueprint->reply->ticket?->subject }}
 

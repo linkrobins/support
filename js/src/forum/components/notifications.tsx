@@ -125,10 +125,19 @@ export class NewSupportReplyNotification extends Notification {
   content() {
     const n = this.attrs && this.attrs.notification;
     const from = n && n.fromUser && n.fromUser();
+    const me = app.session && app.session.user;
+    const subj: any = n && n.subject();
+    // Staff are notified about replies on other people's tickets too, so
+    // only the ticket's owner reads "your ticket".
+    const ownTicket = !!(subj && subj.user && me && subj.user() && String(subj.user().id()) === String(me.id()));
     if (from && from.displayName) {
-      return app.translator.trans('linkrobins-support.forum.notifications.reply_from', { name: from.displayName() });
+      return ownTicket
+        ? app.translator.trans('linkrobins-support.forum.notifications.reply_from', { name: from.displayName() })
+        : app.translator.trans('linkrobins-support.forum.notifications.reply_from_other', { name: from.displayName() });
     }
-    return app.translator.trans('linkrobins-support.forum.notifications.reply_generic');
+    return ownTicket
+      ? app.translator.trans('linkrobins-support.forum.notifications.reply_generic')
+      : app.translator.trans('linkrobins-support.forum.notifications.reply_generic_other');
   }
   excerpt() {
     const subj = this.attrs && this.attrs.notification ? this.attrs.notification.subject() : null;
