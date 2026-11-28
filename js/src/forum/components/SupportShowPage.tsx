@@ -879,8 +879,10 @@ export default class SupportShowPage extends Page<any> {
         m.redraw();
       })
       .catch(() => {});
-    // A reply can move the status or claim the ticket; show that in history.
+    // A reply can move the status or claim the ticket; show that in history
+    // and in the sidebar counts.
     this._refreshEvents();
+    refreshCounts();
   }
 
   // Post a reply. Called from the docked composer with (content, isInternal,
