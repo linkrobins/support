@@ -148,7 +148,7 @@ class TicketThrottleTest extends TestCase
     public function throttle_cooldown_expires_after_timeout(): void
     {
         $originalTimeout = TicketCreationThrottler::$timeout;
-        TicketCreationThrottler::$timeout = 1;
+        TicketCreationThrottler::$timeout = 3;
 
         try {
             $first = $this->send(
@@ -167,7 +167,7 @@ class TicketThrottleTest extends TestCase
             );
             $this->assertEquals(429, $blocked->getStatusCode());
 
-            sleep(2);
+            sleep(4);
 
             $afterCooldown = $this->send(
                 $this->request('POST', '/api/linkrobins-support-tickets', [
