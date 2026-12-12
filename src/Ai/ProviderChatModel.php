@@ -93,12 +93,19 @@ final class ProviderChatModel implements ChatModel
         if ($this->keys->get($provider) === '') {
             $missing[] = 'key';
         }
-        if (! (is_numeric($this->option('input_price')) && (float) $this->option('input_price') > 0
-            && is_numeric($this->option('output_price')) && (float) $this->option('output_price') > 0)) {
+        if (! ($this->price('input_price') && $this->price('output_price'))) {
             $missing[] = 'prices';
         }
 
         return $missing;
+    }
+
+    /** A price is usable when it is a real, positive number of dollars per million tokens (not "abc", "INF" or 1e999). */
+    private function price(string $name): bool
+    {
+        $value = $this->option($name);
+
+        return is_numeric($value) && is_finite((float) $value) && (float) $value > 0 && (float) $value <= 100000;
     }
 
     public function available(): bool

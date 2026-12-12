@@ -21,7 +21,7 @@ class ChatBudget
         $raw = $this->settings->get(self::BUDGET_KEY);
 
         // Never set or left blank = the default; 0 turns the AI off. Same reading as the site's own copy.
-        return $raw === null || trim((string) $raw) === '' ? self::DEFAULT_USD : (is_numeric($raw) ? max(0.0, (float) $raw) : 0.0);
+        return $raw === null || trim((string) $raw) === '' ? self::DEFAULT_USD : (is_numeric($raw) && is_finite((float) $raw) ? max(0.0, (float) $raw) : 0.0);
     }
 
     public function spentUsd(): float
@@ -43,7 +43,7 @@ class ChatBudget
 
     public function record(float $usd): void
     {
-        if ($usd <= 0) {
+        if (! is_finite($usd) || $usd <= 0) {
             return;
         }
 

@@ -37,6 +37,15 @@ function apiUrl(): string {
   }
 }
 
+/** The phone layout (see the max-width: 767px block in forum.less): the open chat fills the screen. */
+function isPhone(): boolean {
+  try {
+    return window.matchMedia('(max-width: 767px)').matches;
+  } catch (e) {
+    return false;
+  }
+}
+
 /** How many earlier messages go back to the server with each question (it caps them again). */
 const HISTORY_LIMIT = 20;
 
@@ -174,6 +183,10 @@ export default class SupportChatWidget extends Component<any> {
   draft = '';
   lastQuestion = '';
   _inputEl: HTMLInputElement | null = null;
+  _launcherEl: HTMLElement | null = null;
+  _panelEl: HTMLElement | null = null;
+  /** Set when the person opens the chat or comes back to it, so the message box takes the cursor; never on a reload. */
+  _wantFocus = false;
 
   oninit(vnode: any) {
     super.oninit(vnode);
@@ -198,7 +211,11 @@ export default class SupportChatWidget extends Component<any> {
         this.messages = saved.messages.filter((message: any) => message && message.role && message.kind !== 'error');
         this.open = !!saved.open;
         if (this.messages.length) this.suggestionsLoaded = true;
-        if (this.open) this._scrollToBottom();
+        if (this.open) {
+          this._scrollToBottom();
+          // Restored open with nothing said yet: the panel would otherwise show no suggestions.
+          if (!this.messages.length) this._loadSuggestions();
+        }
       }
     } catch (e) {
       // Storage can be blocked (private windows); the chat simply starts fresh.
@@ -216,6 +233,7 @@ export default class SupportChatWidget extends Component<any> {
 
   /** Put the cursor back in the message box, so the next question can be typed straight away. */
   _focusInput() {
+    this._wantFocus = false;
     setTimeout(() => {
       if (this.open && this._inputEl && document.activeElement !== this._inputEl) {
         this._inputEl.focus({ preventScroll: true } as any);
@@ -247,6 +265,13 @@ export default class SupportChatWidget extends Component<any> {
           className="LinkRobinsSupportChat-launcher"
           aria-label={extractText(app.translator.trans(this.open ? 'linkrobins-support.forum.chat.close' : 'linkrobins-support.forum.chat.open'))}
           aria-expanded={this.open}
+          aria-controls="LinkRobinsSupportChat-panel"
+          oncreate={(vnode: any) => {
+            this._launcherEl = vnode.dom;
+          }}
+          onremove={() => {
+            this._launcherEl = null;
+          }}
           onclick={() => this._toggleOpen()}
         >
           <Icon name={this.open ? 'fas fa-times' : 'fas fa-comment-dots'} />
@@ -261,9 +286,20 @@ export default class SupportChatWidget extends Component<any> {
   _renderPanel(guest: boolean) {
     return (
       <section
+        id="LinkRobinsSupportChat-panel"
         className="LinkRobinsSupportChat-panel"
         role="dialog"
+        // A full-screen chat on a phone covers the page, so it behaves as a modal there; beside the page it does not.
+        aria-modal={isPhone() ? 'true' : undefined}
+        tabindex="-1"
         aria-label={extractText(app.translator.trans('linkrobins-support.forum.chat.title'))}
+        oncreate={(vnode: any) => {
+          this._panelEl = vnode.dom;
+        }}
+        onremove={() => {
+          this._panelEl = null;
+        }}
+        onkeydown={(e: KeyboardEvent) => this._onKeydown(e)}
       >
         <header className="LinkRobinsSupportChat-header">
           <div className="LinkRobinsSupportChat-heading">
@@ -329,7 +365,7 @@ export default class SupportChatWidget extends Component<any> {
                     className="LinkRobinsSupportChat-suggestion"
                     key={'suggestion-' + article.id}
                     href={article.path}
-                    onclick={() => this._toggleOpen()}
+                    onclick={() => this._toggleOpen(false)}
                   >
                     {article.title}
                   </Link>
@@ -362,7 +398,7 @@ export default class SupportChatWidget extends Component<any> {
             maxLength={500}
             oncreate={(vnode: any) => {
               this._inputEl = vnode.dom;
-              this._focusInput();
+              if (this._wantFocus) this._focusInput();
             }}
             onremove={() => {
               this._inputEl = null;
@@ -400,7 +436,7 @@ export default class SupportChatWidget extends Component<any> {
           className="LinkRobinsSupportChat-message LinkRobinsSupportChat-message--assistant LinkRobinsSupportChat-message--ai"
           key={'msg-' + index}
         >
-          <div className="LinkRobinsSupportChat-reply">{renderReply(message.text, message.sources, () => this._toggleOpen())}</div>
+          <div className="LinkRobinsSupportChat-reply">{renderReply(message.text, message.sources, () => this._toggleOpen(false))}</div>
           {this._canOpenTicket(guest) && this._renderTicketAction()}
         </div>
       );
@@ -500,7 +536,7 @@ export default class SupportChatWidget extends Component<any> {
         <div className="LinkRobinsSupportChat-body">
           <p className="LinkRobinsSupportChat-intro">{app.translator.trans('linkrobins-support.forum.chat.ticket_created')}</p>
           <div className="LinkRobinsSupportChat-actions">
-            <Link className="Button Button--primary" href={ticketPath} onclick={() => this._toggleOpen()}>
+            <Link className="Button Button--primary" href={ticketPath} onclick={() => this._toggleOpen(false)}>
               {app.translator.trans('linkrobins-support.forum.chat.view_ticket')}
             </Link>
             <Button className="Button" onclick={() => this._resetChat()}>
@@ -631,15 +667,59 @@ export default class SupportChatWidget extends Component<any> {
     return extractText(app.translator.trans('linkrobins-support.forum.chat.ticket_error'));
   }
 
-  _toggleOpen() {
+  /**
+   * Open or close the panel. Closing it from the keyboard (Escape, the close button, the launcher) puts the focus back on the
+   * launcher, where it started; closing it by following a link inside it does not, because the page has just changed.
+   */
+  _toggleOpen(returnFocus = true) {
     this.open = !this.open;
     if (this.open) {
       this._loadSuggestions();
       this._scrollToBottom();
+      this._wantFocus = true;
       this._focusInput();
     }
     this._save();
     m.redraw();
+
+    if (!this.open && returnFocus) {
+      try {
+        // The launcher is hidden while the chat is open on a phone: draw it before focusing it.
+        m.redraw.sync();
+        if (this._launcherEl) this._launcherEl.focus({ preventScroll: true } as any);
+      } catch (e) {
+        // Focus is a courtesy; nothing depends on it.
+      }
+    }
+  }
+
+  /** Escape closes the chat; on a phone, where the chat is a full-screen modal, Tab stays inside it. */
+  _onKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      this._toggleOpen();
+      return;
+    }
+
+    if (e.key !== 'Tab' || !this._panelEl || !isPhone()) return;
+
+    const focusable = Array.from(
+      this._panelEl.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+      )
+    ).filter((el) => el.offsetParent !== null);
+    if (!focusable.length) return;
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === this._panelEl)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   _loadSuggestions() {
@@ -710,7 +790,8 @@ export default class SupportChatWidget extends Component<any> {
   /**
    * The conversation so far, as the server wants it. Replies that were not written text (article lists,
    * a hand-off to a person) are sent as a short note so the turns still alternate; the server drops
-   * anything sensitive again on its side.
+   * anything sensitive again on its side. These notes are protocol text for the server and are never shown, so
+   * they are not translated.
    */
   _history(): { role: 'user' | 'assistant'; text: string }[] {
     return this.messages.slice(-HISTORY_LIMIT).map((message) => {
@@ -787,6 +868,7 @@ export default class SupportChatWidget extends Component<any> {
   }
 
   _backToChat() {
+    this._wantFocus = true;
     this.mode = 'chat';
     this.createdTicketId = null;
     this.ticketError = null;
@@ -794,6 +876,7 @@ export default class SupportChatWidget extends Component<any> {
   }
 
   _resetChat() {
+    this._wantFocus = true;
     this.mode = 'chat';
     this.createdTicketId = null;
     this.messages = [];

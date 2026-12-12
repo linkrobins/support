@@ -541,4 +541,106 @@ class SupportChatHardeningTest extends TestCase
         $this->assertArrayNotHasKey('output_config', $sent);
         $this->assertArrayNotHasKey('inference_geo', $sent);
     }
+
+    // ---- configuration that is wrong, missing or hostile -----------------------------------------------------------
+
+    public static function badPrices(): array
+    {
+        return [['abc', '1'], ['1', '-2'], ['0', '1'], ['1', '0'], ['INF', '1'], ['1', '1e999'], ['NAN', '1'], ['1', '100001'], ['$2', '1'], ['', ''], ['2,5', '1']];
+    }
+
+    #[Test]
+    #[DataProvider('badPrices')]
+    public function unusable_prices_keep_replies_off_and_say_so(string $in, string $out): void
+    {
+        $history = [];
+        $model = $this->model([], $history, ['input_price' => $in, 'output_price' => $out]);
+
+        $this->assertContains('prices', $model->missing());
+        $this->assertFalse($model->available());
+    }
+
+    #[Test]
+    public function valid_prices_are_accepted(): void
+    {
+        $history = [];
+        $model = $this->model([], $history, ['input_price' => '0.1', 'output_price' => '1e1']);
+
+        $this->assertSame([], $model->missing());
+        $this->assertTrue($model->available());
+    }
+
+    public static function budgets(): array
+    {
+        return [[null, 5.0], ['', 5.0], ['  ', 5.0], ['0', 0.0], ['12.5', 12.5], ['abc', 0.0], ['-3', 0.0], ['1e999', 0.0], ['NAN', 0.0]];
+    }
+
+    #[Test]
+    #[DataProvider('budgets')]
+    public function the_budget_reads_as_a_number_or_turns_the_ai_off(?string $raw, float $expected): void
+    {
+        if ($raw !== null) {
+            $this->setting(ChatBudget::BUDGET_KEY, $raw);
+        }
+
+        $budget = $this->app()->getContainer()->make(ChatBudget::class);
+
+        $this->assertSame($expected, $budget->limitUsd());
+        $this->assertSame($expected > 0, $budget->hasRoom());
+    }
+
+    #[Test]
+    public function a_cost_that_is_not_a_number_is_never_recorded(): void
+    {
+        $this->seed();
+        $budget = $this->app()->getContainer()->make(ChatBudget::class);
+
+        foreach ([INF, NAN, -1.0, 0.0] as $usd) {
+            $budget->record($usd);
+        }
+
+        $this->assertNull($this->spend());
+    }
+
+    #[Test]
+    public function a_broken_wiki_costs_the_chat_its_articles_not_the_chat(): void
+    {
+        FakeContextSource::$calls = [];
+        FakeContextSource::$throw = false;
+        FakeContextSource::$items = [['title' => 'Spring release', 'path' => '/updates/spring', 'content' => 'The gallery view arrived.']];
+        $this->seed();
+        $this->extend((new SupportChat())->contextSource(FakeContextSource::class));
+        $this->app();
+        $this->database()->getSchemaBuilder()->drop('linkrobins_wiki_articles');
+        $fake = $this->fake();
+
+        $a = $this->ask('gallery view');
+
+        $this->assertSame([], $a['articles']);
+        $this->assertSame('Fine.', $a['aiAnswer'], 'the context source still answers');
+        $this->assertCount(1, $fake->calls);
+    }
+
+    #[Test]
+    public function uninstalling_removes_the_chat_settings_but_nothing_else(): void
+    {
+        $this->seed();
+        $this->prepareDatabase(['settings' => [
+            ['key' => 'linkrobins-support.chat_secret_anthropic', 'value' => 'a-stored-key'],
+            ['key' => ChatBudget::SPEND_KEY, 'value' => '{"month":"2026-12","usd":1}'],
+            ['key' => 'linkrobins-support.nav_in_sidebar', 'value' => '1'],
+            ['key' => 'other-extension.chat_enabled', 'value' => '1'],
+        ]]);
+        $this->app();
+
+        $migration = require __DIR__ . '/../../../migrations/2026_12_13_000001_remove_chat_settings_on_uninstall.php';
+        $migration['up']($this->database()->getSchemaBuilder());
+        $this->assertNotNull($this->database()->table('settings')->where('key', 'linkrobins-support.chat_secret_anthropic')->value('value'), 'an upgrade changes nothing');
+        $migration['down']($this->database()->getSchemaBuilder());
+
+        $keys = $this->database()->table('settings')->pluck('key')->all();
+        $this->assertSame([], array_values(array_filter($keys, fn ($k) => str_starts_with($k, 'linkrobins-support.chat'))));
+        $this->assertContains('linkrobins-support.nav_in_sidebar', $keys);
+        $this->assertContains('other-extension.chat_enabled', $keys);
+    }
 }

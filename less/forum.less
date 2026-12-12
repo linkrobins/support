@@ -1465,9 +1465,31 @@ button.LinkRobinsSupport-chip {
     max-height: calc(100vh - 110px);
     overflow: hidden;
     border-radius: 14px;
+    // The border keeps the panel's edge visible in dark mode, where the shadow disappears into the page.
+    border: 1px solid var(--control-bg, #e7edf3);
     background: var(--body-bg, #fff);
     color: var(--text-color, #333);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+
+    // Focused by script when it opens on a phone: no ring on the panel itself.
+    &:focus {
+        outline: none;
+    }
+}
+
+// Keyboard focus is always visible: a ring that reads on the page and on the panel, light or dark.
+.LinkRobinsSupportChat-launcher:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--body-bg, #fff), 0 0 0 5px var(--text-color, #333);
+}
+
+.LinkRobinsSupportChat-panel :focus-visible {
+    outline: 2px solid var(--link-color, #07788f);
+    outline-offset: 2px;
+}
+
+.LinkRobinsSupportChat-header :focus-visible {
+    outline-color: #fff;
 }
 
 .LinkRobinsSupportChat-header {

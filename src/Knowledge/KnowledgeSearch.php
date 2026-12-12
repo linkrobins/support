@@ -7,6 +7,7 @@ use Flarum\Http\UrlGenerator;
 use Flarum\User\User;
 use LinkRobins\Support\Chat\Relevance;
 use Illuminate\Support\Collection;
+use Psr\Log\LoggerInterface;
 use s9e\TextFormatter\Utils as TextFormatterUtils;
 
 /**
@@ -34,6 +35,7 @@ class KnowledgeSearch
         protected ExtensionManager $extensions,
         protected \Flarum\Settings\SettingsRepositoryInterface $settings,
         protected UrlGenerator $url,
+        protected ?LoggerInterface $log = null,
     ) {
     }
 
@@ -66,7 +68,15 @@ class KnowledgeSearch
     {
         return ! $this->settings->get('linkrobins-support.chat_disable_wiki')
             && $this->extensions->isEnabled('linkrobins-wiki')
-            && class_exists(\LinkRobins\Wiki\WikiArticle::class);
+            && class_exists(\LinkRobins\Wiki\WikiArticle::class)
+            // An older wiki without these (it is only suggested, not required) simply gives the chat no articles.
+            && $this->has('LinkRobins\\Wiki\\Access\\WikiAbilities', 'scopeVisibleArticles')
+            && $this->has('LinkRobins\\Wiki\\Faq', 'fromStored');
+    }
+
+    private function has(string $class, string $method): bool
+    {
+        return class_exists($class) && (new \ReflectionClass($class))->hasMethod($method);
     }
 
     /**
@@ -150,9 +160,10 @@ class KnowledgeSearch
     private function rankAll(string $query, User $actor): array
     {
         $articles = $this->remember('rows' . "\0" . ($actor->id ?? 0), function () use ($actor) {
-            $articles = $this->available() ? $this->articles($actor) : collect();
+            // A source that breaks (a missing table or column, a changed wiki) costs the chat that source, not the chat.
+            $articles = $this->guarded('wiki', fn () => $this->available() ? $this->articles($actor) : collect());
 
-            return $articles->concat($this->discussions($actor));
+            return $articles->concat($this->guarded('discussions', fn () => $this->discussions($actor)));
         });
 
         if ($query === '') {
@@ -174,6 +185,20 @@ class KnowledgeSearch
         usort($scored, fn (array $a, array $b): int => $b['score'] <=> $a['score']);
 
         return [array_map(fn (array $row) => $row['article'], $scored), $tokens];
+    }
+
+    /**
+     * @param callable(): Collection $load
+     */
+    private function guarded(string $source, callable $load): Collection
+    {
+        try {
+            return $load();
+        } catch (\Throwable $e) {
+            $this->log?->warning('Support chat knowledge source skipped: ' . $source . ' (' . $e::class . ')');
+
+            return collect();
+        }
     }
 
     /** Only the opening comment of an explicitly selected, visible discussion. */
