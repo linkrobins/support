@@ -27,11 +27,36 @@ class KnowledgeSearch
     public const AI_TEXT_LENGTH   = 3000;
     public const AI_FAQ_LENGTH    = 1500;
 
+    /** @var array<string, mixed>|null the loaded rows and ranked results kept while scoped() runs, else null */
+    private ?array $memo = null;
+
     public function __construct(
         protected ExtensionManager $extensions,
         protected \Flarum\Settings\SettingsRepositoryInterface $settings,
         protected UrlGenerator $url,
     ) {
+    }
+
+    /**
+     * Runs $work with the loaded articles remembered per actor, and the ranking per actor and query. One chat
+     * request searches the same question more than once (the article list, the model's text, a follow-up
+     * with the previous question added); this loads and reads the articles once instead. The memory is dropped when $work ends, so nothing outlives the request and
+     * a long-running process never serves stale rows.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function scoped(callable $work): mixed
+    {
+        $outer = $this->memo;
+        $this->memo ??= [];
+
+        try {
+            return $work();
+        } finally {
+            $this->memo = $outer;
+        }
     }
 
     /**
@@ -96,11 +121,42 @@ class KnowledgeSearch
      */
     private function ranked(string $query, User $actor, int $limit): array
     {
-        $articles = $this->available() ? $this->articles($actor) : collect();
-        $articles = $articles->concat($this->discussions($actor));
+        [$rows, $tokens] = $this->rankedAll($query, $actor);
+
+        return [array_slice($rows, 0, $limit), $tokens];
+    }
+
+    /**
+     * Every match, best first (all articles in wiki order for an empty query).
+     *
+     * @return array{0: list<object>, 1: list<string>}
+     */
+    private function rankedAll(string $query, User $actor): array
+    {
+        return $this->remember('rank' . "\0" . ($actor->id ?? 0) . "\0" . $query, fn () => $this->rankAll($query, $actor));
+    }
+
+    /** What $make returns, kept under $key while scoped() runs. */
+    private function remember(string $key, callable $make): mixed
+    {
+        if ($this->memo === null) {
+            return $make();
+        }
+
+        return $this->memo[$key] ??= $make();
+    }
+
+    /** @return array{0: list<object>, 1: list<string>} */
+    private function rankAll(string $query, User $actor): array
+    {
+        $articles = $this->remember('rows' . "\0" . ($actor->id ?? 0), function () use ($actor) {
+            $articles = $this->available() ? $this->articles($actor) : collect();
+
+            return $articles->concat($this->discussions($actor));
+        });
 
         if ($query === '') {
-            return [$articles->take($limit)->values()->all(), []];
+            return [$articles->values()->all(), []];
         }
 
         $tokens = $this->tokens($query);
@@ -117,7 +173,7 @@ class KnowledgeSearch
         // usort is stable, so ties keep that order.
         usort($scored, fn (array $a, array $b): int => $b['score'] <=> $a['score']);
 
-        return [array_map(fn (array $row) => $row['article'], array_slice($scored, 0, $limit)), $tokens];
+        return [array_map(fn (array $row) => $row['article'], $scored), $tokens];
     }
 
     /** Only the opening comment of an explicitly selected, visible discussion. */

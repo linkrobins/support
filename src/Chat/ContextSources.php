@@ -82,7 +82,7 @@ class ContextSources
 
         // Only a site-relative path can be linked; anything else would let a source point the model off-site.
         if (! is_string($title) || ! is_string($path) || ! is_string($content) || ! is_string($date)
-            || trim($title) === '' || ! preg_match('~^/(?!/)[^\s]*$~', $path)) {
+            || trim($title) === '' || ! preg_match('~^/(?![/\\\\])[^\s\\\\]*\z~D', $path)) {
             return null;
         }
 

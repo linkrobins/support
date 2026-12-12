@@ -32,7 +32,7 @@ class ChatBudget
             return 0.0;
         }
 
-        return max(0.0, (float) ($data['usd'] ?? 0));
+        return is_numeric($data['usd'] ?? null) ? max(0.0, (float) $data['usd']) : 0.0;
     }
 
     /** Is there room for another answer this month? */
@@ -53,8 +53,10 @@ class ChatBudget
             $this->db->table('settings')->insertOrIgnore(['key' => self::SPEND_KEY, 'value' => '{}']);
             $row = $this->db->table('settings')->where('key', self::SPEND_KEY);
             $data = json_decode((string) $row->lockForUpdate()->value('value'), true);
+            // A row that is not the expected object (hand-edited, truncated) counts as nothing spent yet.
             $month = $this->month();
-            $previous = ($data['month'] ?? null) === $month ? (float) ($data['usd'] ?? 0) : 0;
+            $previous = is_array($data) && ($data['month'] ?? null) === $month && is_numeric($data['usd'] ?? null)
+                ? max(0.0, (float) $data['usd']) : 0.0;
             $row->update(['value' => json_encode([
                 'month' => $month,
                 'usd' => round($previous + $usd, 9),

@@ -13,7 +13,10 @@ use Psr\Log\LoggerInterface;
  *
  * The rules, all enforced here and not left to the model:
  *  - Sensitive topics (SensitiveTopics, as configured) never reach the model. They are checked on the new message and on
- *    every earlier turn that is sent along; a sensitive turn and the reply after it are dropped from the history.
+ *    every earlier turn that is sent along, assistant turns included (the browser supplies those too): a sensitive user
+ *    turn and the reply after it are dropped from the history, and so is a sensitive assistant turn and the question before it.
+ *  - Everything inserted into the prompt from the wiki, discussions and context sources has its angle brackets
+ *    replaced, so no text can open or close the structure tags (see safe()).
  *  - The model is given the top matching sources for this message and nothing else to draw on, and no tools.
  *  - Any trouble (no provider, no key, budget spent, no matching article, timeout, error, refusal, cut-off answer)
  *    returns null, and the controller shows the plain article list as before the AI existed.
@@ -26,6 +29,9 @@ class ChatAnswerer
     public const MAX_TURNS       = 10;
     public const MAX_TURN_LENGTH = 1000;
     public const MAX_TOKENS      = 600;
+
+    /** How much of a history turn is searched for sensitive topics before it is cut to what is sent. */
+    private const MAX_CHECKED_LENGTH = 5000;
 
     public const SYSTEM_PROMPT = <<<'PROMPT'
 You are the support chat for this forum. You help visitors, using only the help articles and selected discussions (and, for what is new, the extra posts) given to you below.
@@ -78,8 +84,10 @@ PROMPT;
         if ($articles === [] && $posts === []) {
             $previous = $this->lastUserTurn($turns);
             if ($previous !== null) {
-                $articles = $this->search->searchForAi($previous . ' ' . $question, $actor);
-                $posts  = $this->context->items($previous . ' ' . $question, $actor);
+                // The new question goes first, so a cut to the query limit never drops it.
+                $combined = $question . ' ' . $previous;
+                $articles = $this->search->searchForAi($combined, $actor);
+                $posts  = $this->context->items($combined, $actor);
             }
         }
         if ($articles === [] && $posts === []) {
@@ -93,14 +101,14 @@ PROMPT;
             $completion = $this->model->complete($this->system($articles, $posts, $actor), $messages, self::MAX_TOKENS);
         } catch (\Throwable $e) {
             if ($e instanceof ChatModelFailure) {
-                $this->budget->record($e->costUsd);
+                $this->recordSpend($e->costUsd);
             }
             $this->log->warning('Support chat AI fell back to articles: ' . $e::class);
 
             return null;
         }
 
-        $this->budget->record($completion->costUsd);
+        $this->recordSpend($completion->costUsd);
 
         $text = trim($completion->text);
         if ($text === '') {
@@ -117,10 +125,21 @@ PROMPT;
         ];
     }
 
+    /** Bookkeeping must never take the chat down: a broken spend row costs the estimate, not the answer. */
+    private function recordSpend(float $usd): void
+    {
+        try {
+            $this->budget->record($usd);
+        } catch (\Throwable $e) {
+            $this->log->warning('Support chat spend not recorded: ' . $e::class);
+        }
+    }
+
     /**
      * The earlier turns worth sending: valid roles, text cut to length, the last MAX_TURNS of them, strictly
      * alternating user / assistant, starting with a user turn and ending with an assistant turn, and with every
-     * sensitive turn (and the reply after it) removed.
+     * sensitive turn removed. A sensitive user turn takes the reply after it along; a sensitive assistant turn
+     * (the browser can send anything as an assistant turn) takes the question before it along.
      *
      * @return list<array{role: string, content: string}>
      */
@@ -139,19 +158,31 @@ PROMPT;
             }
 
             $role = $turn['role'];
-            $text = trim(mb_substr(trim($turn['text']), 0, $role === 'user' ? KnowledgeSearch::MAX_QUERY : self::MAX_TURN_LENGTH));
-            if ($text === '') {
+            $full = trim(mb_substr(trim($turn['text']), 0, self::MAX_CHECKED_LENGTH));
+            if ($full === '') {
                 continue;
             }
+            // Checked in full, then cut: nothing sensitive hides past the cut, and nothing past it is sent.
+            $sensitive = $this->sensitive->matches($full);
+            $text = trim(mb_substr($full, 0, $role === 'user' ? KnowledgeSearch::MAX_QUERY : self::MAX_TURN_LENGTH));
 
             if ($role === 'user') {
-                $skipReply = $this->sensitive->matches($text);
-                if ($skipReply) {
+                $skipReply = $sensitive;
+                if ($sensitive) {
                     continue;
                 }
-            } elseif ($skipReply) {
+            } else {
+                $dropReply = $skipReply;
                 $skipReply = false;
-                continue;
+                if ($dropReply) {
+                    continue;
+                }
+                if ($sensitive) {
+                    if ($turns !== [] && end($turns)['role'] === 'user') {
+                        array_pop($turns);
+                    }
+                    continue;
+                }
             }
 
             // Two of the same role in a row (a dropped turn leaves one): keep the newer.
@@ -184,10 +215,6 @@ PROMPT;
     }
 
     /**
-     * @param list<array{title: string, path: string, content: string, faq: string}> $articles
-     * @param list<array{title: string, path: string, date: string, content: string}> $posts
-     */
-    /**
      * What the visitor sees under each reply, so the model points at it instead of describing menus.
      * The widget shows "Open a ticket" to a member who may open one, and "Sign in" to a guest.
      */
@@ -210,28 +237,39 @@ PROMPT;
             : 'This visitor cannot open a support ticket from here. Do not offer one.';
     }
 
+    /**
+     * Text from the wiki, a discussion or a context source, made safe to place inside the prompt's structure tags:
+     * every angle bracket becomes a look-alike single angle quote, so no tag-like sequence survives (not a closing
+     * tag, not one split across a removed tag such as "</po</post>st>", not a new one). The model still reads it.
+     */
+    public static function safe(string $text): string
+    {
+        return strtr($text, ['<' => "\u{2039}", '>' => "\u{203A}"]);
+    }
+
+    /**
+     * @param list<array{title: string, path: string, content: string, faq: string}> $articles
+     * @param list<array{title: string, path: string, date: string, content: string}> $posts
+     */
     private function system(array $articles, array $posts = [], ?User $actor = null): string
     {
         $blocks = [];
         foreach ($articles as $a) {
-            $blocks[] = "<article>\nTitle: {$a['title']}\nPath: {$a['path']}\n\n{$a['content']}"
-                . ($a['faq'] !== '' ? "\n\nFAQ:\n{$a['faq']}" : '') . "\n</article>";
+            $blocks[] = "<article>\nTitle: " . self::safe($a['title']) . "\nPath: " . self::safe($a['path']) . "\n\n" . self::safe($a['content'])
+                . ($a['faq'] !== '' ? "\n\nFAQ:\n" . self::safe($a['faq']) : '') . "\n</article>";
         }
-
-        // An article cannot close the block early and pass itself off as instructions.
-        $body = str_replace(['<articles>', '</articles>'], '', implode("\n\n", $blocks));
 
         $instructions = mb_substr((string) $this->settings->get('linkrobins-support.chat_instructions'), 0, 2000);
         $guidance = trim($instructions) === '' ? '' : "\nForum guidance: " . $instructions;
-        $prompt = self::SYSTEM_PROMPT . $guidance . "\n\nTickets: " . self::ticketNote($actor) . "\n\n<articles>\n" . $body . "\n</articles>";
+        $prompt = self::SYSTEM_PROMPT . $guidance . "\n\nTickets: " . self::ticketNote($actor) . "\n\n<articles>\n" . implode("\n\n", $blocks) . "\n</articles>";
 
         if ($posts !== []) {
             $blocks = [];
             foreach ($posts as $p) {
-                $p['content'] = str_replace(['<post>', '</post>'], '', $p['content']);
-                $blocks[] = "<post>\nTitle: {$p['title']}\n" . ($p['date'] !== '' ? "Date: {$p['date']}\n" : '') . "Path: {$p['path']}\n\n{$p['content']}\n</post>";
+                $blocks[] = "<post>\nTitle: " . self::safe($p['title']) . "\n" . ($p['date'] !== '' ? 'Date: ' . self::safe($p['date']) . "\n" : '')
+                    . 'Path: ' . self::safe($p['path']) . "\n\n" . self::safe($p['content']) . "\n</post>";
             }
-            $prompt .= "\n\n<posts>\n" . str_replace(['<posts>', '</posts>'], '', implode("\n\n", $blocks)) . "\n</posts>";
+            $prompt .= "\n\n<posts>\n" . implode("\n\n", $blocks) . "\n</posts>";
         }
 
         return $prompt;

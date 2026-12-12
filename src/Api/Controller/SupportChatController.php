@@ -51,10 +51,14 @@ class SupportChatController implements RequestHandlerInterface
         $question = mb_substr($question, 0, KnowledgeSearch::MAX_QUERY);
 
         $sensitive = $question !== '' && $this->sensitiveTopics->matches($question);
-        $articles = $sensitive ? [] : $this->search->search($question, $actor);
 
-        // Sensitive topics never get a model call; ChatAnswerer checks again, on this turn and the history.
-        $ai = $sensitive ? null : $this->answerer->answer($question, $body['history'] ?? null, $actor);
+        // The articles are loaded and ranked once for the whole request, however many searches it makes.
+        [$articles, $ai] = $this->search->scoped(function () use ($sensitive, $question, $body, $actor) {
+            $articles = $sensitive ? [] : $this->search->search($question, $actor);
+
+            // Sensitive topics never get a model call; ChatAnswerer checks again, on this turn and the history.
+            return [$articles, $sensitive ? null : $this->answerer->answer($question, $body['history'] ?? null, $actor)];
+        });
 
         return new JsonResponse([
             'data' => [

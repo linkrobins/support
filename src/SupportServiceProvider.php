@@ -24,6 +24,8 @@ class SupportServiceProvider extends AbstractServiceProvider
     {
         $this->container->singleton(\LinkRobins\Support\Ai\ChatModel::class, \LinkRobins\Support\Ai\ProviderChatModel::class);
         $this->container->singleton(\LinkRobins\Support\Chat\ContextSources::class);
+        // One instance per request, so the controller and the answerer share what scoped() remembers.
+        $this->container->singleton(\LinkRobins\Support\Knowledge\KnowledgeSearch::class);
         $this->container->singleton(TicketTypeManager::class, function ($container) {
             return new TicketTypeManager($container);
         });
