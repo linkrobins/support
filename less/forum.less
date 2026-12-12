@@ -1694,6 +1694,9 @@ button.LinkRobinsSupport-chip {
 }
 
 .LinkRobinsSupportChat-message--ai a {
+    // Not the theme's link colour: in dark mode it is too dim on the reply's background. Underlined and bold, it reads as a link in both.
+    color: inherit;
+    font-weight: 600;
     text-decoration: underline;
 }
 
@@ -1760,6 +1763,7 @@ button.LinkRobinsSupport-chip {
         .LinkRobinsSupportChat-panel {
             height: 100vh;
             height: 100dvh;
+            border: 0;
             border-radius: 0;
             box-shadow: none;
             padding-top: env(safe-area-inset-top);
