@@ -5,6 +5,8 @@ use Flarum\Search\Database\DatabaseSearchDriver;
 use Flarum\User\Search\UserSearcher;
 use Flarum\User\User;
 use LinkRobins\Support\Access;
+use LinkRobins\Support\Api\Controller\SupportChatController;
+use LinkRobins\Support\Api\Middleware\SupportChatThrottle;
 use LinkRobins\Support\Api\Resource\SupportEventResource;
 use LinkRobins\Support\Console\CloseResolvedTicketsCommand;
 use LinkRobins\Support\Console\HourlySchedule;
@@ -65,10 +67,18 @@ return [
     (new Extend\ApiResource(\LinkRobins\Support\Api\Resource\SupportSavedReplyResource::class)),
 
     (new Extend\Routes('api'))
+        ->post('/linkrobins-support-chat-key', 'linkrobins-support.chat-key', \LinkRobins\Support\Api\Controller\ChatKeyController::class)
+        ->post('/linkrobins-support-chat', 'linkrobins-support.chat', SupportChatController::class)
         ->get('/linkrobins-support-staff', 'linkrobins-support.staff', \LinkRobins\Support\Api\Controller\ListStaffController::class)
         ->post('/linkrobins-support-tickets/{id}/read', 'linkrobins-support.tickets.read', \LinkRobins\Support\Api\Controller\MarkTicketReadController::class)
         ->get('/linkrobins-support-counts', 'linkrobins-support.counts', \LinkRobins\Support\Api\Controller\TicketCountsController::class)
         ->get('/linkrobins-support-stats', 'linkrobins-support.stats-data', \LinkRobins\Support\Api\Controller\TicketStatsController::class),
+
+    // A per-address budget for the guest-open chat route: each call reads the
+    // published wiki articles, and nothing else on this extension is open
+    // to guests.
+    (new Extend\ThrottleApi())
+        ->set('linkrobins-support-chat', SupportChatThrottle::class),
 
     (new Extend\Policy())
         ->modelPolicy(SupportTicket::class,   Access\SupportTicketPolicy::class)
@@ -266,11 +276,38 @@ return [
     (new Extend\Event())
         ->listen(\Flarum\Settings\Event\Serializing::class, function (\Flarum\Settings\Event\Serializing $event) {
             if (in_array($event->key, [
+                'linkrobins-support.chat_enabled',
+                'linkrobins-support.chat_guests',
+                'linkrobins-support.chat_disable_wiki',
+                'linkrobins-support.chat_us_only',
+                'linkrobins-support.chat_sensitive_payments',
+                'linkrobins-support.chat_sensitive_security',
+                'linkrobins-support.chat_sensitive_account',
+                'linkrobins-support.chat_ai',
                 'linkrobins-support.nav_in_sidebar',
                 'linkrobins-support.nav_in_account_menu',
                 'linkrobins-support.forum_nav_on_support_pages',
             ], true)) {
                 $event->value = $event->value === '' || $event->value === '0' ? '0' : '1';
+            }
+        })
+        // The admin page is told whether each provider has a key (and where it comes from) and what the chat's
+        // AI still lacks, never the stored key itself: the raw values are removed from the payload.
+        ->listen(\Flarum\Settings\Event\Deserializing::class, function (\Flarum\Settings\Event\Deserializing $event) {
+            foreach (\LinkRobins\Support\Ai\ProviderKeys::PROVIDERS as $provider) {
+                unset($event->settings[\LinkRobins\Support\Ai\ProviderKeys::settingName($provider)]);
+                $event->settings['linkrobins-support.chat_key_state_' . $provider] = '';
+            }
+            $event->settings['linkrobins-support.chat_missing'] = '';
+
+            try {
+                $keys = resolve(\LinkRobins\Support\Ai\ProviderKeys::class);
+                foreach (\LinkRobins\Support\Ai\ProviderKeys::PROVIDERS as $provider) {
+                    $event->settings['linkrobins-support.chat_key_state_' . $provider] = (string) $keys->source($provider);
+                }
+                $event->settings['linkrobins-support.chat_missing'] = implode(',', resolve(\LinkRobins\Support\Ai\ProviderChatModel::class)->missing());
+            } catch (\Throwable) {
+                // The admin page still loads; it just cannot say what is missing.
             }
         })
         ->listen(TicketStatusChanged::class, RecordStatusChangeTimeline::class)
@@ -279,6 +316,20 @@ return [
         ->listen(TicketDecided::class, NotifyTicketTypeDecision::class),
 
     (new Extend\Settings())
+        ->default('linkrobins-support.chat_enabled', '0')
+        ->default('linkrobins-support.chat_guests', '0')
+        ->default('linkrobins-support.chat_ai', '0')
+        ->default('linkrobins-support.chat_provider', 'anthropic')
+        ->default('linkrobins-support.chat_ai_budget_usd', '5.00')
+        ->default('linkrobins-support.chat_effort', '')
+        ->default('linkrobins-support.chat_us_only', '0')
+        // Each group of sensitive topics is handed to a person unless switched off.
+        ->default('linkrobins-support.chat_sensitive_payments', '1')
+        ->default('linkrobins-support.chat_sensitive_security', '1')
+        ->default('linkrobins-support.chat_sensitive_account', '1')
+        ->serializeToForum('supportChatEnabled', 'linkrobins-support.chat_enabled', fn ($v) => (bool) $v)
+        ->serializeToForum('supportChatGuests', 'linkrobins-support.chat_guests', fn ($v) => (bool) $v)
+        ->serializeToForum('supportChatAi', 'linkrobins-support.chat_ai', fn ($v) => (bool) $v)
         ->default('linkrobins-support.nav_in_sidebar',             '1')
         ->default('linkrobins-support.nav_in_account_menu',        '1')
         ->default('linkrobins-support.forum_nav_on_support_pages', '0')

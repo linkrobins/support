@@ -110,6 +110,7 @@ export default class SupportAdminPage extends ExtensionPage {
             <FormSection label={app.translator.trans('linkrobins-support.admin.saved_replies.heading')}>
               {this._renderSavedRepliesSection()}
             </FormSection>
+            <FormSection label={app.translator.trans('linkrobins-support.admin.chat.heading')}>{this.chatSettings()}</FormSection>
             <FormSection label={app.translator.trans('linkrobins-support.admin.navigation.heading')}>{this._renderNavigationSection()}</FormSection>
             <FormSection label={app.translator.trans('linkrobins-support.admin.auto_close.heading')}>{this._renderAutoCloseSection()}</FormSection>
             <FormSection label={app.translator.trans('linkrobins-support.admin.rate_limits.heading')}>{this._renderSettingsSection()}</FormSection>
@@ -120,6 +121,151 @@ export default class SupportAdminPage extends ExtensionPage {
         </div>
       </div>
     );
+  }
+
+  private chatKey = '';
+  private savingKey = false;
+
+  private chatSettings() {
+    const label = (key: string) => app.translator.trans('linkrobins-support.admin.chat.' + key);
+    const field = (key: string, type = 'boolean', extra: any = {}) =>
+      this.buildSettingComponent({
+        setting: 'linkrobins-support.chat_' + key,
+        type,
+        label: label(key),
+        ...extra,
+      });
+    const provider = 'linkrobins-support.chat_provider';
+    const current = this.setting(provider, 'anthropic')();
+    const anthropic = current === 'anthropic';
+    const settings = app.data.settings as Record<string, string>;
+    const keyState = settings['linkrobins-support.chat_key_state_' + current] || '';
+    const missing = (settings['linkrobins-support.chat_missing'] || '').split(',').filter(Boolean);
+    const aiOn = !!Number(this.setting('linkrobins-support.chat_ai')());
+
+    return (
+      <div>
+        {field('enabled')}
+        {field('guests')}
+        <p className="helpText">{label('guests_help')}</p>
+        {field('disable_wiki')}
+        {field('tags', 'text')}
+        <p className="helpText">{label('sources_help')}</p>
+        {field('ai')}
+        <p className="helpText">{label('privacy')}</p>
+        {aiOn && missing.length ? (
+          <div className="Alert Alert--warning LinkRobinsSupportAdmin-chatNotice">
+            {app.translator.trans('linkrobins-support.admin.chat.missing', {
+              items: missing.map((m) => extractText(label('missing_' + m))).join(', '),
+            })}
+          </div>
+        ) : null}
+        <div className="Form-group">
+          <label for="chat-provider">{label('provider')}</label>
+          <select
+            id="chat-provider"
+            className="FormControl"
+            value={current}
+            onchange={(e: Event) => {
+              this.chatKey = '';
+              this.setting(provider)((e.target as HTMLSelectElement).value);
+            }}
+          >
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="compatible">OpenAI-compatible</option>
+          </select>
+        </div>
+        {field('model', 'text')}
+        {anthropic
+          ? field('effort', 'select', {
+              options: {
+                '': extractText(label('effort_none')),
+                low: extractText(label('effort_low')),
+                medium: extractText(label('effort_medium')),
+                high: extractText(label('effort_high')),
+              },
+              default: '',
+              help: label('effort_help'),
+            })
+          : null}
+        {anthropic ? field('us_only', 'boolean', { help: label('us_only_help') }) : null}
+        {field('instructions', 'textarea')}
+        {field('input_price', 'text')}
+        {field('output_price', 'text')}
+        <p className="helpText">{label('prices_help')}</p>
+        {field('ai_budget_usd', 'text')}
+        <h4>{label('sensitive_heading')}</h4>
+        <p className="helpText">{label('sensitive_help')}</p>
+        {['payments', 'security', 'account'].map((group) =>
+          this.buildSettingComponent({
+            setting: 'linkrobins-support.chat_sensitive_' + group,
+            type: 'boolean',
+            label: label('sensitive_' + group),
+            help: label('sensitive_' + group + '_help'),
+            default: '1',
+          })
+        )}
+        {field('sensitive_extra', 'textarea', { help: label('sensitive_extra_help') })}
+        <div className="Form-group Form-controls">{this.submitButton()}</div>
+        <div className="Form-group">
+          <label for="support-provider-key">
+            {label('key')} ({current})
+          </label>
+          <p className="helpText LinkRobinsSupportAdmin-keyState">
+            {keyState === 'env' ? label('key_state_env') : keyState === 'stored' ? label('key_state_stored') : label('key_state_none')}
+          </p>
+          <p className="helpText">{label('key_help')}</p>
+          <input
+            id="support-provider-key"
+            className="FormControl"
+            type="password"
+            autocomplete="new-password"
+            value={this.chatKey}
+            oninput={(event: Event) => {
+              this.chatKey = (event.target as HTMLInputElement).value;
+            }}
+          />
+          <Button type="button" className="Button" disabled={this.savingKey || !this.chatKey.trim()} onclick={() => this.saveKey(current, false)}>
+            {label('save_key')}
+          </Button>{' '}
+          <Button
+            type="button"
+            className="Button"
+            disabled={this.savingKey}
+            onclick={() => {
+              if (window.confirm(extractText(label('confirm')))) this.saveKey(current, true);
+            }}
+          >
+            {label('remove_key')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  private async saveKey(provider: string, remove: boolean) {
+    this.savingKey = true;
+    try {
+      await app.request({
+        method: 'POST',
+        url: app.forum.attribute('apiUrl') + '/linkrobins-support-chat-key',
+        body: { provider, key: remove ? '' : this.chatKey, remove },
+        errorHandler: () => {},
+      });
+      // Only a marker is ever held here, never the key. An environment key keeps winning after a removal.
+      const settings = app.data.settings as Record<string, string>;
+      const stateKey = 'linkrobins-support.chat_key_state_' + provider;
+      if (settings[stateKey] !== 'env') settings[stateKey] = remove ? '' : 'stored';
+      app.alerts.show({ type: 'success' }, app.translator.trans('linkrobins-support.admin.chat.saved'));
+    } catch {
+      app.alerts.show({ type: 'error' }, app.translator.trans('linkrobins-support.admin.chat.failed'));
+    } finally {
+      this.savingKey = false;
+      this.chatKey = '';
+      m.redraw();
+    }
   }
 
   _renderCategoriesSection() {

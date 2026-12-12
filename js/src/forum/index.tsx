@@ -11,6 +11,7 @@ import { installRealtime } from './utils/live';
 import { showNavInSidebar, showNavInAccountMenu, readForumAttribute, showError } from './utils/helpers';
 import { clearTargetOnModalClose } from './utils/guestAction';
 import { ticketTypes } from '../common/ticketTypes';
+import SupportChatWidget from './components/SupportChatWidget';
 import addSupportSearch from './addSupportSearch';
 
 export { default as extend } from './extend';
@@ -19,6 +20,15 @@ app.initializers.add('linkrobins-support', () => {
   app.support = { ticketTypes };
   addSupportSearch();
   installComposerControls();
+
+  app.beforeMount(() => {
+    if (!readForumAttribute('supportChatEnabled') || (!app.session.user && !readForumAttribute('supportChatGuests'))) return;
+    if (document.getElementById('linkrobins-support-chat')) return;
+    const mount = document.createElement('div');
+    mount.id = 'linkrobins-support-chat';
+    document.body.appendChild(mount);
+    m.mount(mount, SupportChatWidget);
+  });
 
   // A guest sent to the log-in modal by a support action carries a target
   // through the post-login reload. Closing the modal without logging in
