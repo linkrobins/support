@@ -128,23 +128,38 @@ export default class SupportAdminPage extends ExtensionPage {
 
   private chatSettings() {
     const label = (key: string) => app.translator.trans('linkrobins-support.admin.chat.' + key);
-    const field = (key: string, type = 'boolean') =>
+    const field = (key: string, type = 'boolean', extra: any = {}) =>
       this.buildSettingComponent({
         setting: 'linkrobins-support.chat_' + key,
         type,
         label: label(key),
+        ...extra,
       });
     const provider = 'linkrobins-support.chat_provider';
     const current = this.setting(provider, 'anthropic')();
+    const anthropic = current === 'anthropic';
+    const settings = app.data.settings as Record<string, string>;
+    const keyState = settings['linkrobins-support.chat_key_state_' + current] || '';
+    const missing = (settings['linkrobins-support.chat_missing'] || '').split(',').filter(Boolean);
+    const aiOn = !!Number(this.setting('linkrobins-support.chat_ai')());
+
     return (
       <div>
         {field('enabled')}
         {field('guests')}
+        <p className="helpText">{label('guests_help')}</p>
         {field('disable_wiki')}
         {field('tags', 'text')}
-        {field('updates')}
+        <p className="helpText">{label('sources_help')}</p>
         {field('ai')}
         <p className="helpText">{label('privacy')}</p>
+        {aiOn && missing.length ? (
+          <div className="Alert Alert--warning LinkRobinsSupportAdmin-chatNotice">
+            {app.translator.trans('linkrobins-support.admin.chat.missing', {
+              items: missing.map((m) => extractText(label('missing_' + m))).join(', '),
+            })}
+          </div>
+        ) : null}
         <div className="Form-group">
           <label for="chat-provider">{label('provider')}</label>
           <select
@@ -163,15 +178,44 @@ export default class SupportAdminPage extends ExtensionPage {
           </select>
         </div>
         {field('model', 'text')}
+        {anthropic
+          ? field('effort', 'select', {
+              options: {
+                '': extractText(label('effort_none')),
+                low: extractText(label('effort_low')),
+                medium: extractText(label('effort_medium')),
+                high: extractText(label('effort_high')),
+              },
+              default: '',
+              help: label('effort_help'),
+            })
+          : null}
+        {anthropic ? field('us_only', 'boolean', { help: label('us_only_help') }) : null}
         {field('instructions', 'textarea')}
         {field('input_price', 'text')}
         {field('output_price', 'text')}
+        <p className="helpText">{label('prices_help')}</p>
         {field('ai_budget_usd', 'text')}
+        <h4>{label('sensitive_heading')}</h4>
+        <p className="helpText">{label('sensitive_help')}</p>
+        {['payments', 'security', 'account'].map((group) =>
+          this.buildSettingComponent({
+            setting: 'linkrobins-support.chat_sensitive_' + group,
+            type: 'boolean',
+            label: label('sensitive_' + group),
+            help: label('sensitive_' + group + '_help'),
+            default: '1',
+          })
+        )}
+        {field('sensitive_extra', 'textarea', { help: label('sensitive_extra_help') })}
         <div className="Form-group Form-controls">{this.submitButton()}</div>
         <div className="Form-group">
           <label for="support-provider-key">
             {label('key')} ({current})
           </label>
+          <p className="helpText LinkRobinsSupportAdmin-keyState">
+            {keyState === 'env' ? label('key_state_env') : keyState === 'stored' ? label('key_state_stored') : label('key_state_none')}
+          </p>
           <p className="helpText">{label('key_help')}</p>
           <input
             id="support-provider-key"
@@ -210,6 +254,10 @@ export default class SupportAdminPage extends ExtensionPage {
         body: { provider, key: remove ? '' : this.chatKey, remove },
         errorHandler: () => {},
       });
+      // Only a marker is ever held here, never the key. An environment key keeps winning after a removal.
+      const settings = app.data.settings as Record<string, string>;
+      const stateKey = 'linkrobins-support.chat_key_state_' + provider;
+      if (settings[stateKey] !== 'env') settings[stateKey] = remove ? '' : 'stored';
       app.alerts.show({ type: 'success' }, app.translator.trans('linkrobins-support.admin.chat.saved'));
     } catch {
       app.alerts.show({ type: 'error' }, app.translator.trans('linkrobins-support.admin.chat.failed'));

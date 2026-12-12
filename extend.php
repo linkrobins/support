@@ -279,13 +279,35 @@ return [
                 'linkrobins-support.chat_enabled',
                 'linkrobins-support.chat_guests',
                 'linkrobins-support.chat_disable_wiki',
-                'linkrobins-support.chat_updates',
+                'linkrobins-support.chat_us_only',
+                'linkrobins-support.chat_sensitive_payments',
+                'linkrobins-support.chat_sensitive_security',
+                'linkrobins-support.chat_sensitive_account',
                 'linkrobins-support.chat_ai',
                 'linkrobins-support.nav_in_sidebar',
                 'linkrobins-support.nav_in_account_menu',
                 'linkrobins-support.forum_nav_on_support_pages',
             ], true)) {
                 $event->value = $event->value === '' || $event->value === '0' ? '0' : '1';
+            }
+        })
+        // The admin page is told whether each provider has a key (and where it comes from) and what the chat's
+        // AI still lacks, never the stored key itself: the raw values are removed from the payload.
+        ->listen(\Flarum\Settings\Event\Deserializing::class, function (\Flarum\Settings\Event\Deserializing $event) {
+            foreach (\LinkRobins\Support\Ai\ProviderKeys::PROVIDERS as $provider) {
+                unset($event->settings[\LinkRobins\Support\Ai\ProviderKeys::settingName($provider)]);
+                $event->settings['linkrobins-support.chat_key_state_' . $provider] = '';
+            }
+            $event->settings['linkrobins-support.chat_missing'] = '';
+
+            try {
+                $keys = resolve(\LinkRobins\Support\Ai\ProviderKeys::class);
+                foreach (\LinkRobins\Support\Ai\ProviderKeys::PROVIDERS as $provider) {
+                    $event->settings['linkrobins-support.chat_key_state_' . $provider] = (string) $keys->source($provider);
+                }
+                $event->settings['linkrobins-support.chat_missing'] = implode(',', resolve(\LinkRobins\Support\Ai\ProviderChatModel::class)->missing());
+            } catch (\Throwable) {
+                // The admin page still loads; it just cannot say what is missing.
             }
         })
         ->listen(TicketStatusChanged::class, RecordStatusChangeTimeline::class)
@@ -299,6 +321,12 @@ return [
         ->default('linkrobins-support.chat_ai', '0')
         ->default('linkrobins-support.chat_provider', 'anthropic')
         ->default('linkrobins-support.chat_ai_budget_usd', '5.00')
+        ->default('linkrobins-support.chat_effort', '')
+        ->default('linkrobins-support.chat_us_only', '0')
+        // Each group of sensitive topics is handed to a person unless switched off.
+        ->default('linkrobins-support.chat_sensitive_payments', '1')
+        ->default('linkrobins-support.chat_sensitive_security', '1')
+        ->default('linkrobins-support.chat_sensitive_account', '1')
         ->serializeToForum('supportChatEnabled', 'linkrobins-support.chat_enabled', fn ($v) => (bool) $v)
         ->serializeToForum('supportChatGuests', 'linkrobins-support.chat_guests', fn ($v) => (bool) $v)
         ->serializeToForum('supportChatAi', 'linkrobins-support.chat_ai', fn ($v) => (bool) $v)

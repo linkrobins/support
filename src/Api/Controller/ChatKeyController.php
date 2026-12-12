@@ -27,6 +27,8 @@ final class ChatKeyController implements RequestHandlerInterface
             return new EmptyResponse(400);
         }
 
-        return new EmptyResponse($this->keys->store($provider, trim($key)) ? 204 : 422);
+        $this->keys->store($provider, trim($key));
+
+        return new EmptyResponse(204);
     }
 }

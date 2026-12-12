@@ -4,24 +4,52 @@ linkrobins-support:
       heading: Support chat
       enabled: Show the chat launcher
       guests: Allow guests to use chat
+      guests_help: 'With guests and replies from a provider both on, anyone who can open your forum can spend the monthly budget below. The budget and a limit of 30 questions a minute per address keep it bounded.'
       disable_wiki: Exclude Wiki articles
       tags: 'Discussion tag slugs (comma-separated, leave empty to exclude discussions)'
-      updates: Include recent Updates posts when available
+      sources_help: 'Other extensions can add their own posts to what the chat reads; they need no setting here.'
       ai: Write replies using an external provider
       privacy: 'Messages and matching content may leave your forum. Review your privacy notice and choose trusted sources. Set both prices to enable replies.'
       provider: Provider
       model: Model ID
       instructions: Additional instructions
+      effort: Reasoning effort
+      effort_none: 'Provider default (nothing sent)'
+      effort_low: Low
+      effort_medium: Medium
+      effort_high: High
+      effort_help: 'Anthropic only. Low is plenty for short support answers on models that accept it; older Claude models reject the setting, so leave it unset for them.'
+      us_only: 'US-only processing'
+      us_only_help: 'Anthropic only. Sends inference_geo us. Anthropic bills this at 1.1 times the standard price, and the estimate here includes that.'
+      prices_help: 'Prices are yours to keep current: copy them from your provider''s pricing page for this model. Replies stay off until both are set.'
+      missing: 'Replies from a provider are on but not working yet. Still missing: {items}. Visitors see article matches until this is fixed.'
+      missing_endpoint: 'a provider address'
+      missing_model: 'a model ID'
+      missing_key: 'an API key'
+      missing_prices: 'both prices'
+      sensitive_heading: 'Sensitive topics'
+      sensitive_help: 'Questions on these topics are never sent to a provider. The visitor is offered a ticket instead.'
+      sensitive_payments: 'Payments and billing'
+      sensitive_payments_help: 'Refunds, charges, invoices, subscriptions, card and bank details.'
+      sensitive_security: 'Passwords and account security'
+      sensitive_security_help: 'Passwords, two-factor codes, hacked or locked accounts, API keys.'
+      sensitive_account: 'Account changes and personal data'
+      sensitive_account_help: 'Changing an email, username or name; closing or deleting an account; data export or deletion.'
+      sensitive_extra: 'Extra words and phrases'
+      sensitive_extra_help: 'One per line. Matched as whole words, ignoring capitals.'
+      key_state_env: 'A key is set in the server environment and is used instead of any key saved here.'
+      key_state_stored: 'A key is saved. It is never shown again.'
+      key_state_none: 'No key is set for this provider.'
       input_price: Input price (USD per million tokens)
       output_price: Output price (USD per million tokens)
       ai_budget_usd: Estimated monthly budget in USD (0 disables replies)
       key: Provider API key
-      key_help: 'Save keys separately. Set SUPPORT_CHAT_MASTER_KEY on the server for encrypted storage, or configure provider keys directly in the environment.'
+      key_help: 'Save keys separately from the settings above. Keys are stored encrypted when SUPPORT_CHAT_MASTER_KEY is set on the server, and as entered otherwise. A key in the server environment takes precedence.'
       save_key: Save key
       remove_key: Remove stored key
       confirm: Remove the stored key for this provider?
       saved: Provider credentials updated.
-      failed: Could not update the key. Check the server encryption settings.
+      failed: Could not update the key.
     nav:
       categories: Categories
       appeal_bans: 'Appeal bans'

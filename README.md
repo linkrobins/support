@@ -195,35 +195,73 @@ Settings live at admin → Extensions → LR Support, in these sections:
 
 ## Support chat
 
-In **Admin → Support → Support chat**, turn on the launcher for members. Guest access and external replies have separate switches. All three switches start off. The widget can suggest help and let members submit a ticket without a provider key. Guests must sign in to open a ticket.
+A small chat panel that answers from your own help content and hands people to a ticket when it cannot. It works on any Flarum 2 forum, with or without the wiki, tags or any other extension, and on SQLite, MySQL, MariaDB and PostgreSQL. It starts off.
+
+In **Admin → LR Support → Support chat**, turn on the launcher for members. Guest access and provider-written replies have separate switches; all three start off. Without a provider the chat lists the best matching articles and lets members open a ticket. Guests must sign in to open a ticket.
 
 ### Choose sources
 
-- Enable **linkrobins/wiki** (1.12 or later) for published articles and FAQs. Select **Exclude Wiki articles** to omit them.
-- With **flarum/tags** enabled, enter comma-separated tag slugs such as `guides,announcements`. Chat searches the opening comment of the latest 100 visible discussions in these tags. Pick tags where you trust the authors.
-- The optional Updates switch adds relevant recent posts from the Updates extension to generated replies. Leave it off on forums without that extension.
+- Enable **linkrobins/wiki** (1.12 or later) for published articles and FAQs. **Exclude Wiki articles** leaves them out.
+- With **flarum/tags** enabled, enter comma-separated tag slugs such as `guides,announcements`. The chat searches the opening comment of the latest 100 visible discussions in those tags. Pick tags where you trust the authors.
+- Any other extension can add its own posts, see below.
 
-The search respects the visitor's access. Content a signed-in visitor can read may include material unavailable to guests. Review these sources before enabling an external provider.
+The search respects the visitor's access. What a signed-in visitor can read may differ from what a guest can. Review your sources before enabling an external provider.
+
+### Add context from your own extension
+
+Implement `LinkRobins\Support\Chat\ContextSource` and register it in your `extend.php`:
+
+```php
+use LinkRobins\Support\Extend\SupportChat;
+
+return [
+    (new SupportChat())->contextSource(\Acme\News\ChatNews::class),
+];
+```
+
+```php
+use Flarum\User\User;
+use LinkRobins\Support\Chat\ContextSource;
+use LinkRobins\Support\Chat\Relevance;
+
+class ChatNews implements ContextSource
+{
+    public function items(string $question, User $actor, int $limit): array
+    {
+        // Only what $actor may see, best match first, at most $limit items.
+        return [[
+            'title'   => 'Spring release',
+            'path'    => '/news/spring-release', // site-relative; the only link the chat may use for this item
+            'date'    => '2026-12-01',           // optional, shown to the model so it can say when
+            'content' => 'Plain text of the post...',
+        ]];
+    }
+}
+```
+
+The class is resolved from the container, so it can take dependencies. Each question is sent to every source; up to three items per source (1,500 characters each) go to the model as `<posts>`, the wiki winning when they disagree. Items with a missing title, or a path that is not site-relative, are dropped. A source that throws is skipped and only its class name is logged, so one broken extension cannot break the chat. `Relevance::score()` and `Relevance::asksWhatsNew()` are the keyword scoring the wiki search uses, if you want your items ranked the same way.
 
 ### Configure generated replies
 
-1. Choose Anthropic, OpenAI, Google Gemini or an OpenAI-compatible chat completions service. For a compatible service, set `SUPPORT_CHAT_COMPATIBLE_URL` to the full HTTPS chat completions endpoint in the PHP server environment. Redirects are disabled.
-2. Enter the provider's model ID, input and output prices in USD per million tokens, and a monthly budget. Both prices must be positive. Adjust them when changing models. Additional instructions can describe your community's terminology and tone.
-3. Configure a key using one of the methods below. The provider bills your own account.
-4. Review your privacy notice, enable provider replies and save changes. Test a question that matches a selected article. Missing configuration, an unavailable provider or an exhausted budget leaves local search and ticket creation available.
+1. Choose Anthropic, OpenAI, Google Gemini or an OpenAI-compatible service. For a compatible service, set `SUPPORT_CHAT_COMPATIBLE_URL` to the full HTTPS chat completions address in the PHP server environment. Redirects are disabled.
+2. Enter the model ID and its input and output prices in USD per million tokens, and a monthly budget. Prices are yours to keep current (copy them from your provider's pricing page); while either is missing, replies stay off and the admin page says what is missing.
+3. Add a key (below). The provider bills your own account.
+4. Review your privacy notice, switch on provider replies and save. Missing configuration, an unavailable provider or a spent budget leaves local search and ticket creation working.
 
-**Server-managed credentials.** Set the selected provider's environment variable in the PHP process. It takes precedence over a stored key.
+Additional instructions can describe your community's terminology and tone; the line is left out when empty.
 
-| Provider | Variable |
-| --- | --- |
-| Anthropic | `SUPPORT_CHAT_ANTHROPIC_KEY` |
-| OpenAI | `SUPPORT_CHAT_OPENAI_KEY` |
-| Google Gemini | `SUPPORT_CHAT_GEMINI_KEY` |
-| Compatible | `SUPPORT_CHAT_COMPATIBLE_KEY` |
+**Keys.** Type the key into **Provider API key** and choose **Save key** (separate from saving the other settings). The page only ever shows whether a key is set, never the key; the stored value is removed from what the admin page receives. If `SUPPORT_CHAT_MASTER_KEY` is set (32 random bytes, Base64: `openssl rand -base64 32`, with PHP sodium) the key is stored encrypted with it. Without one the key is stored in the setting as entered, like most Flarum extensions keep theirs, so use a database that only your forum can read and keep backups private. A key in the server environment (`SUPPORT_CHAT_ANTHROPIC_KEY`, `SUPPORT_CHAT_OPENAI_KEY`, `SUPPORT_CHAT_GEMINI_KEY` or `SUPPORT_CHAT_COMPATIBLE_KEY`) always wins over a stored one, and removing a stored key leaves it in place. After changing the master key, enter encrypted keys again. A stored value that starts with `sealed:` is opened through Link Robins' services extension when that is installed.
 
-**Admin-managed credentials.** Enable PHP sodium and set `SUPPORT_CHAT_MASTER_KEY` to 32 random bytes encoded with Base64. Generate it once with `openssl rand -base64 32`. Keep it private, outside the database and consistent across workers. Restart workers after changing the environment. Over HTTPS, select the provider, enter its API key and choose **Save key**. This action is separate from saving the chat settings. Each provider has its own encrypted value. Removing a stored key leaves any environment override in place. After changing the master key, enter stored keys again.
+**Anthropic options.** Both are off unless set, and only sent to Anthropic.
 
-**Limits and privacy.** The monthly budget defaults to USD 5. Set it to zero to disable generated replies. It is an estimate based on reported token counts. In-flight calls, missing usage data, provider-specific charges and price changes can cause overspend. Use provider-side billing limits too. Chat sends the question, up to ten recent turns, instructions and matching content to the selected service. English keyword rules redirect common billing and account questions to support, but cannot detect every sensitive detail. Ask visitors to omit secrets. The browser keeps the conversation in tab session storage through reloads. Opening a ticket submits its editable message to the forum.
+- *Reasoning effort* (low, medium, high) is sent as `output_config.effort`. Current Claude models accept it; older ones (for example Haiku 4.5 and Sonnet 4.5) reject the request, so leave it unset for them.
+- *US-only processing* is sent as `inference_geo: "us"`, supported on Opus 4.6 and Sonnet 4.6 and later. Anthropic bills it at 1.1 times the standard price, and the budget estimate includes that.
+
+Prompt-cache usage that Anthropic reports (`cache_read_input_tokens`, `cache_creation_input_tokens`) is priced into the estimate: reads at a tenth of the input price, writes at 1.25 times it. To send Anthropic calls through a gateway, set `SUPPORT_CHAT_ANTHROPIC_URL` (HTTPS) and, for Cloudflare AI Gateway authentication, `SUPPORT_CHAT_ANTHROPIC_GATEWAY_TOKEN`.
+
+**Sensitive topics.** Questions about payments and billing, passwords and account security, and account changes and personal data are never sent to a provider; the visitor is offered a ticket instead. Each group has its own switch (all on), and **Extra words and phrases** takes more, one per line, matched as whole words ignoring capitals. English wording only, so extend the list for other languages.
+
+**Budget, guests and privacy.** The monthly budget defaults to USD 5; zero turns generated replies off. It is an estimate from reported token counts (stored as `linkrobins-support.chat_ai_spend`, restarting each month), so in-flight calls, missing usage data, provider-specific charges and price changes can overshoot it. Use provider-side limits too. With guests and replies both on, any visitor can spend the monthly budget: the budget and a limit of 30 questions per minute per address bound that, but turn guests off if that is not acceptable. The chat sends the question, up to ten recent turns, your instructions and the matching content to the selected service. Keyword rules cannot catch every sensitive detail, so ask visitors to leave out secrets. The browser keeps the conversation in tab session storage across reloads. Opening a ticket submits its editable message to the forum.
 
 ## Forum UI
 

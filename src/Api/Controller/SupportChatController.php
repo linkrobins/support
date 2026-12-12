@@ -34,6 +34,7 @@ class SupportChatController implements RequestHandlerInterface
         protected \Flarum\Settings\SettingsRepositoryInterface $settings,
         protected KnowledgeSearch $search,
         protected ChatAnswerer $answerer,
+        protected SensitiveTopics $sensitiveTopics,
     ) {
     }
 
@@ -49,7 +50,7 @@ class SupportChatController implements RequestHandlerInterface
         $question = is_string($body['question'] ?? null) ? trim($body['question']) : '';
         $question = mb_substr($question, 0, KnowledgeSearch::MAX_QUERY);
 
-        $sensitive = $question !== '' && SensitiveTopics::matches($question);
+        $sensitive = $question !== '' && $this->sensitiveTopics->matches($question);
         $articles = $sensitive ? [] : $this->search->search($question, $actor);
 
         // Sensitive topics never get a model call; ChatAnswerer checks again, on this turn and the history.
