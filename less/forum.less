@@ -1412,3 +1412,367 @@ button.LinkRobinsSupport-chip {
         }
     }
 }
+
+// --- Support chat --------------------------------------------------------
+// A small launcher bottom right, with the panel opening above it. It sits
+// outside the page content so it stays put through navigation, and below
+// Flarum's modals so it can never trap clicks on a log-in or composer dialog.
+.LinkRobinsSupportChat {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 800;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    max-width: calc(100vw - 40px);
+    font-size: 14px;
+}
+
+.LinkRobinsSupportChat-launcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary-color, #07adcc);
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+
+    &:hover,
+    &:focus-visible {
+        background: var(--primary-color, #07adcc);
+        color: #fff;
+        filter: brightness(1.06);
+    }
+
+    i {
+        font-size: 18px;
+    }
+}
+
+.LinkRobinsSupportChat-panel {
+    display: flex;
+    flex-direction: column;
+    width: 380px;
+    max-width: 100%;
+    height: 560px;
+    max-height: calc(100vh - 110px);
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--body-bg, #fff);
+    color: var(--text-color, #333);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+}
+
+.LinkRobinsSupportChat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    padding: 12px 14px;
+    background: var(--primary-color, #07adcc);
+    color: #fff;
+}
+
+.LinkRobinsSupportChat-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.LinkRobinsSupportChat-headerActions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.LinkRobinsSupportChat-ticketsLink,
+.LinkRobinsSupportChat-ticketsLink:hover {
+    color: #fff;
+    text-decoration: underline;
+    font-size: 13px;
+}
+
+.LinkRobinsSupportChat-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+    }
+}
+
+.LinkRobinsSupportChat-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+}
+
+.LinkRobinsSupportChat-intro {
+    margin: 0;
+    color: var(--muted-color, #666);
+}
+
+.LinkRobinsSupportChat-suggestions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.LinkRobinsSupportChat-suggestionsTitle {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-color, #666);
+}
+
+.LinkRobinsSupportChat-suggestion {
+    display: block;
+    padding: 8px 12px;
+    border: 1px solid var(--control-bg, #e7edf3);
+    border-radius: 10px;
+    color: var(--link-color, #07788f);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--control-bg, #e7edf3);
+        text-decoration: none;
+    }
+}
+
+.LinkRobinsSupportChat-message {
+    max-width: 92%;
+    padding: 9px 12px;
+    border-radius: 14px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+
+    p {
+        margin: 0 0 8px;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    &--user {
+        align-self: flex-end;
+        background: var(--primary-color, #07adcc);
+        color: #fff;
+        border-bottom-right-radius: 4px;
+    }
+
+    &--assistant {
+        align-self: flex-start;
+        background: var(--control-bg, #f1f3f5);
+        color: var(--text-color, #333);
+        border-bottom-left-radius: 4px;
+        white-space: normal;
+    }
+}
+
+.LinkRobinsSupportChat-typing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted-color, #666);
+
+    .LoadingIndicator-container {
+        margin: 0;
+    }
+}
+
+.LinkRobinsSupportChat-article {
+    margin-top: 8px;
+    padding: 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.05);
+    white-space: normal;
+
+    p {
+        margin: 6px 0 0;
+        white-space: pre-wrap;
+        font-size: 13px;
+        line-height: 1.45;
+    }
+
+    &--suggestion {
+        margin-top: 0;
+        background: var(--control-bg, #f1f3f5);
+    }
+}
+
+.LinkRobinsSupportChat-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.LinkRobinsSupportChat-composer {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--control-bg, #e6e6e6);
+    background: var(--body-bg, #fff);
+}
+
+.LinkRobinsSupportChat-reply {
+    white-space: normal;
+
+    p,
+    ul,
+    ol {
+        margin: 0 0 8px;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    ul,
+    ol {
+        padding-left: 20px;
+    }
+
+    li + li {
+        margin-top: 4px;
+    }
+
+    code {
+        font-size: 0.92em;
+    }
+}
+
+.LinkRobinsSupportChat-message--ai a {
+    text-decoration: underline;
+}
+
+.LinkRobinsSupportChat-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.LinkRobinsSupportChat-composer .Button {
+    flex: none;
+    min-width: 40px;
+}
+
+.LinkRobinsSupportChat-ticketForm {
+    gap: 10px;
+
+    .Form-group {
+        margin-bottom: 0;
+    }
+
+    .FormControl {
+        width: 100%;
+    }
+
+    .LinkRobinsSupportChat-actions {
+        margin-top: 0;
+    }
+
+    .Button {
+        margin-right: 8px;
+    }
+}
+
+@media (max-width: 767px) {
+    // Pinned to both sides instead of sized from 100vw: 100vw counts a desktop-
+    // style scrollbar, which pushed the panel past the left edge. The panel's
+    // height leaves room for Flarum's phone header above it (it covered the
+    // panel's title) and for the launcher below.
+    .LinkRobinsSupportChat {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-width: none;
+    }
+
+    .LinkRobinsSupportChat-panel {
+        width: 100%;
+        height: ~"calc(100vh - 148px)";
+        height: ~"calc(100dvh - 148px)";
+        max-height: none;
+    }
+
+    // Open on a phone: the chat takes the whole screen, like a messaging app (issue 178).
+    // It sits above Flarum's phone header; the panel's own close button closes it.
+    // overscroll-behavior keeps a scroll inside the chat from moving the page behind it.
+    .LinkRobinsSupportChat--open {
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1040;
+        gap: 0;
+
+        .LinkRobinsSupportChat-panel {
+            height: 100vh;
+            height: 100dvh;
+            border-radius: 0;
+            box-shadow: none;
+            padding-top: env(safe-area-inset-top);
+        }
+
+        .LinkRobinsSupportChat-body {
+            overscroll-behavior: contain;
+        }
+
+        // Room under the message box so a phone's rounded corners and home bar do not cut off the
+        // box or the send button (issue 187). env() is 0 without viewport-fit=cover, so the
+        // fixed 24px floor is what does the work on most phones.
+        .LinkRobinsSupportChat-composer {
+            padding: 10px 16px 24px;
+            padding-bottom: ~"max(24px, calc(env(safe-area-inset-bottom) + 12px))";
+        }
+
+        .LinkRobinsSupportChat-launcher {
+            display: none;
+        }
+    }
+
+    // 16px stops iPhones from zooming in when the message box gets the cursor.
+    .LinkRobinsSupportChat-input {
+        font-size: 16px;
+    }
+
+    .LinkRobinsSupportChat-launcherLabel {
+        display: none;
+    }
+
+    .LinkRobinsSupportChat-launcher {
+        width: 56px;
+        height: 56px;
+        padding: 0;
+        justify-content: center;
+    }
+}

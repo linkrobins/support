@@ -22,6 +22,7 @@ class SupportServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
+        $this->container->singleton(\LinkRobins\Support\Ai\ChatModel::class, \LinkRobins\Support\Ai\ProviderChatModel::class);
         $this->container->singleton(TicketTypeManager::class, function ($container) {
             return new TicketTypeManager($container);
         });

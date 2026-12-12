@@ -110,6 +110,7 @@ export default class SupportAdminPage extends ExtensionPage {
             <FormSection label={app.translator.trans('linkrobins-support.admin.saved_replies.heading')}>
               {this._renderSavedRepliesSection()}
             </FormSection>
+            <FormSection label={app.translator.trans('linkrobins-support.admin.chat.heading')}>{this.chatSettings()}</FormSection>
             <FormSection label={app.translator.trans('linkrobins-support.admin.navigation.heading')}>{this._renderNavigationSection()}</FormSection>
             <FormSection label={app.translator.trans('linkrobins-support.admin.auto_close.heading')}>{this._renderAutoCloseSection()}</FormSection>
             <FormSection label={app.translator.trans('linkrobins-support.admin.rate_limits.heading')}>{this._renderSettingsSection()}</FormSection>
@@ -120,6 +121,103 @@ export default class SupportAdminPage extends ExtensionPage {
         </div>
       </div>
     );
+  }
+
+  private chatKey = '';
+  private savingKey = false;
+
+  private chatSettings() {
+    const label = (key: string) => app.translator.trans('linkrobins-support.admin.chat.' + key);
+    const field = (key: string, type = 'boolean') =>
+      this.buildSettingComponent({
+        setting: 'linkrobins-support.chat_' + key,
+        type,
+        label: label(key),
+      });
+    const provider = 'linkrobins-support.chat_provider';
+    const current = this.setting(provider, 'anthropic')();
+    return (
+      <div>
+        {field('enabled')}
+        {field('guests')}
+        {field('disable_wiki')}
+        {field('tags', 'text')}
+        {field('updates')}
+        {field('ai')}
+        <p className="helpText">{label('privacy')}</p>
+        <div className="Form-group">
+          <label for="chat-provider">{label('provider')}</label>
+          <select
+            id="chat-provider"
+            className="FormControl"
+            value={current}
+            onchange={(e: Event) => {
+              this.chatKey = '';
+              this.setting(provider)((e.target as HTMLSelectElement).value);
+            }}
+          >
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="compatible">OpenAI-compatible</option>
+          </select>
+        </div>
+        {field('model', 'text')}
+        {field('instructions', 'textarea')}
+        {field('input_price', 'text')}
+        {field('output_price', 'text')}
+        {field('ai_budget_usd', 'text')}
+        <div className="Form-group Form-controls">{this.submitButton()}</div>
+        <div className="Form-group">
+          <label for="support-provider-key">
+            {label('key')} ({current})
+          </label>
+          <p className="helpText">{label('key_help')}</p>
+          <input
+            id="support-provider-key"
+            className="FormControl"
+            type="password"
+            autocomplete="new-password"
+            value={this.chatKey}
+            oninput={(event: Event) => {
+              this.chatKey = (event.target as HTMLInputElement).value;
+            }}
+          />
+          <Button type="button" className="Button" disabled={this.savingKey || !this.chatKey.trim()} onclick={() => this.saveKey(current, false)}>
+            {label('save_key')}
+          </Button>{' '}
+          <Button
+            type="button"
+            className="Button"
+            disabled={this.savingKey}
+            onclick={() => {
+              if (window.confirm(extractText(label('confirm')))) this.saveKey(current, true);
+            }}
+          >
+            {label('remove_key')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  private async saveKey(provider: string, remove: boolean) {
+    this.savingKey = true;
+    try {
+      await app.request({
+        method: 'POST',
+        url: app.forum.attribute('apiUrl') + '/linkrobins-support-chat-key',
+        body: { provider, key: remove ? '' : this.chatKey, remove },
+        errorHandler: () => {},
+      });
+      app.alerts.show({ type: 'success' }, app.translator.trans('linkrobins-support.admin.chat.saved'));
+    } catch {
+      app.alerts.show({ type: 'error' }, app.translator.trans('linkrobins-support.admin.chat.failed'));
+    } finally {
+      this.savingKey = false;
+      this.chatKey = '';
+      m.redraw();
+    }
   }
 
   _renderCategoriesSection() {

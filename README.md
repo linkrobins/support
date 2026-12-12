@@ -193,6 +193,38 @@ Settings live at admin → Extensions → LR Support, in these sections:
 - **Appeal bans.** Search users and toggle their permanent appeal-ban
   flag.
 
+## Support chat
+
+In **Admin → Support → Support chat**, turn on the launcher for members. Guest access and external replies have separate switches. All three switches start off. The widget can suggest help and let members submit a ticket without a provider key. Guests must sign in to open a ticket.
+
+### Choose sources
+
+- Enable **linkrobins/wiki** (1.12 or later) for published articles and FAQs. Select **Exclude Wiki articles** to omit them.
+- With **flarum/tags** enabled, enter comma-separated tag slugs such as `guides,announcements`. Chat searches the opening comment of the latest 100 visible discussions in these tags. Pick tags where you trust the authors.
+- The optional Updates switch adds relevant recent posts from the Updates extension to generated replies. Leave it off on forums without that extension.
+
+The search respects the visitor's access. Content a signed-in visitor can read may include material unavailable to guests. Review these sources before enabling an external provider.
+
+### Configure generated replies
+
+1. Choose Anthropic, OpenAI, Google Gemini or an OpenAI-compatible chat completions service. For a compatible service, set `SUPPORT_CHAT_COMPATIBLE_URL` to the full HTTPS chat completions endpoint in the PHP server environment. Redirects are disabled.
+2. Enter the provider's model ID, input and output prices in USD per million tokens, and a monthly budget. Both prices must be positive. Adjust them when changing models. Additional instructions can describe your community's terminology and tone.
+3. Configure a key using one of the methods below. The provider bills your own account.
+4. Review your privacy notice, enable provider replies and save changes. Test a question that matches a selected article. Missing configuration, an unavailable provider or an exhausted budget leaves local search and ticket creation available.
+
+**Server-managed credentials.** Set the selected provider's environment variable in the PHP process. It takes precedence over a stored key.
+
+| Provider | Variable |
+| --- | --- |
+| Anthropic | `SUPPORT_CHAT_ANTHROPIC_KEY` |
+| OpenAI | `SUPPORT_CHAT_OPENAI_KEY` |
+| Google Gemini | `SUPPORT_CHAT_GEMINI_KEY` |
+| Compatible | `SUPPORT_CHAT_COMPATIBLE_KEY` |
+
+**Admin-managed credentials.** Enable PHP sodium and set `SUPPORT_CHAT_MASTER_KEY` to 32 random bytes encoded with Base64. Generate it once with `openssl rand -base64 32`. Keep it private, outside the database and consistent across workers. Restart workers after changing the environment. Over HTTPS, select the provider, enter its API key and choose **Save key**. This action is separate from saving the chat settings. Each provider has its own encrypted value. Removing a stored key leaves any environment override in place. After changing the master key, enter stored keys again.
+
+**Limits and privacy.** The monthly budget defaults to USD 5. Set it to zero to disable generated replies. It is an estimate based on reported token counts. In-flight calls, missing usage data, provider-specific charges and price changes can cause overspend. Use provider-side billing limits too. Chat sends the question, up to ten recent turns, instructions and matching content to the selected service. English keyword rules redirect common billing and account questions to support, but cannot detect every sensitive detail. Ask visitors to omit secrets. The browser keeps the conversation in tab session storage through reloads. Opening a ticket submits its editable message to the forum.
+
 ## Forum UI
 
 Users see:

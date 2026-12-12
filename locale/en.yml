@@ -1,5 +1,27 @@
 linkrobins-support:
   admin:
+    chat:
+      heading: Support chat
+      enabled: Show the chat launcher
+      guests: Allow guests to use chat
+      disable_wiki: Exclude Wiki articles
+      tags: 'Discussion tag slugs (comma-separated, leave empty to exclude discussions)'
+      updates: Include recent Updates posts when available
+      ai: Write replies using an external provider
+      privacy: 'Messages and matching content may leave your forum. Review your privacy notice and choose trusted sources. Set both prices to enable replies.'
+      provider: Provider
+      model: Model ID
+      instructions: Additional instructions
+      input_price: Input price (USD per million tokens)
+      output_price: Output price (USD per million tokens)
+      ai_budget_usd: Estimated monthly budget in USD (0 disables replies)
+      key: Provider API key
+      key_help: 'Save keys separately. Set SUPPORT_CHAT_MASTER_KEY on the server for encrypted storage, or configure provider keys directly in the environment.'
+      save_key: Save key
+      remove_key: Remove stored key
+      confirm: Remove the stored key for this provider?
+      saved: Provider credentials updated.
+      failed: Could not update the key. Check the server encryption settings.
     nav:
       categories: Categories
       appeal_bans: 'Appeal bans'
@@ -134,6 +156,42 @@ linkrobins-support:
   forum:
     nav: Support
     new_ticket: 'New ticket'
+    chat:
+      title: 'Support chat'
+      launcher: Support
+      disclosure: 'Questions, recent messages and matching help content may be sent to an external AI service. Do not share personal details or secrets.'
+      open: 'Open support chat'
+      close: 'Close support chat'
+      my_tickets: 'My tickets'
+      intro_member: 'Ask a question and I will search the help library. For refunds, billing, passwords or account changes, open a ticket and a person will reply.'
+      intro_guest: 'Ask a question and I will search the help library. To open a ticket, sign in first.'
+      common_questions: 'Common questions'
+      placeholder: 'Ask a question…'
+      send: 'Send question'
+      thinking: 'Looking…'
+      answer_intro: 'Here is what I found:'
+      read_article: 'Read the full article'
+      sensitive: 'I cannot answer questions about refunds, billing, passwords or account changes here. Open a ticket so a person can help.'
+      sensitive_guest: 'I cannot answer questions about refunds, billing, passwords or account changes here. Sign in to open a ticket so a person can help.'
+      no_match: 'I could not find an answer in the help library. Open a ticket with the details and a person will reply.'
+      no_match_guest: 'I could not find an answer in the help library. Sign in to open a ticket and a person will reply.'
+      error: 'Something went wrong. Please try again.'
+      open_ticket: 'Open a ticket'
+      log_in: 'Log In'
+      sign_up: 'Sign Up'
+      guest_ticket: 'Sign in to open a ticket.'
+      back: Back
+      ticket_created: 'Your ticket is open. A person will reply there, and you can check its status on your support page.'
+      view_ticket: 'View ticket'
+      ask_another: 'Ask another question'
+      ticket_intro: 'Tell me what happened and I will include your chat in the ticket.'
+      ticket_category: Category
+      ticket_category_choose: 'Choose a category'
+      ticket_subject: Subject
+      ticket_message: Message
+      ticket_submit: 'Submit ticket'
+      ticket_error: 'Could not open the ticket. Please try again.'
+      no_categories: 'No support categories are available right now.'
     submit_ticket: 'Submit ticket'
     common:
       loading: 'Loading…'
