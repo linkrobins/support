@@ -39,6 +39,13 @@ class AppealBannedFilter implements FilterInterface
         $raw = is_array($value) ? reset($value) : $value;
         $wanted = in_array((string) $raw, ['1', 'true'], true) ? 1 : 0;
 
-        $state->getQuery()->whereIn('support_appeal_banned', [$wanted], 'and', $negate);
+        // NULL (e.g. an anonymized account) counts as not appeal-banned.
+        if (($wanted === 1) !== $negate) {
+            $state->getQuery()->whereIn('support_appeal_banned', [1]);
+        } else {
+            $state->getQuery()->where(function ($q) {
+                $q->whereIn('support_appeal_banned', [0])->orWhereNull('support_appeal_banned');
+            });
+        }
     }
 }
