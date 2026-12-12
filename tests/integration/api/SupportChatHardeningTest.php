@@ -26,6 +26,7 @@ use LinkRobins\Support\Ai\ChatModel;
 use LinkRobins\Support\Ai\ChatModelFailure;
 use LinkRobins\Support\Ai\ProviderChatModel;
 use LinkRobins\Support\Extend\SupportChat;
+use LinkRobins\Support\Knowledge\KnowledgeSearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -610,8 +611,15 @@ class SupportChatHardeningTest extends TestCase
         FakeContextSource::$items = [['title' => 'Spring release', 'path' => '/updates/spring', 'content' => 'The gallery view arrived.']];
         $this->seed();
         $this->extend((new SupportChat())->contextSource(FakeContextSource::class));
-        $this->app();
-        $this->database()->getSchemaBuilder()->drop('linkrobins_wiki_articles');
+        $container = $this->app()->getContainer();
+        // A wiki that fails when read (a schema this version does not know, say). Dropping its table would
+        // commit the test's transaction on MySQL, so the failure is simulated instead.
+        $container->instance(KnowledgeSearch::class, new class($container->make(\Flarum\Extension\ExtensionManager::class), $container->make('flarum.settings'), $container->make(\Flarum\Http\UrlGenerator::class)) extends KnowledgeSearch {
+            protected function articles(\Flarum\User\User $actor): \Illuminate\Support\Collection
+            {
+                throw new \RuntimeException('no such column');
+            }
+        });
         $fake = $this->fake();
 
         $a = $this->ask('gallery view');

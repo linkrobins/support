@@ -202,7 +202,7 @@ class KnowledgeSearch
     }
 
     /** Only the opening comment of an explicitly selected, visible discussion. */
-    private function discussions(User $actor): Collection
+    protected function discussions(User $actor): Collection
     {
         $tags = array_filter(array_map('trim', explode(',', (string) $this->settings->get('linkrobins-support.chat_tags'))));
         if (! $tags || ! $this->extensions->isEnabled('flarum-tags')) {
@@ -248,7 +248,7 @@ class KnowledgeSearch
      *
      * @return Collection<int, covariant object>
      */
-    private function articles(User $actor): Collection
+    protected function articles(User $actor): Collection
     {
         $query = \LinkRobins\Wiki\WikiArticle::query()
             ->select(['id', 'title', 'slug', 'content', 'faq', 'position']);
