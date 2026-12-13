@@ -128,3 +128,28 @@
     gap: 14px;
 }
 
+
+// Provider API key: the field and its own Save key button on one row, so it
+// reads as separate from Save Changes at the end of the section.
+.LinkRobinsSupportAdmin-keyRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    // The Form-group sizes to its content; without this the row, and the
+    // field in it, shrink to the buttons' width.
+    width: 100%;
+    margin-bottom: 8px;
+
+    .FormControl {
+        flex: 0 1 400px;
+        min-width: 0;
+        width: auto;
+    }
+
+    .Button {
+        flex: none;
+        display: inline-block;
+        width: auto;
+        margin: 0;
+    }
+}

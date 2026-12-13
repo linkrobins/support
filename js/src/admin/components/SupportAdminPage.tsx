@@ -12,6 +12,14 @@ import SavedReplyEditorModal from './SavedReplyEditorModal';
 import AppealBannedUsersModal from './AppealBannedUsersModal';
 import { loadCategoriesList } from '../utils';
 
+/** Chat providers, by setting value, with the name shown in the admin. */
+const PROVIDERS: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  gemini: 'Google Gemini',
+  compatible: 'OpenAI-compatible',
+};
+
 export default class SupportAdminPage extends ExtensionPage {
   categories: any[] = [];
   loadingCats = true;
@@ -173,13 +181,50 @@ export default class SupportAdminPage extends ExtensionPage {
                 this.setting(provider)((e.target as HTMLSelectElement).value);
               }}
             >
-              <option value="anthropic">Anthropic</option>
-              <option value="openai">OpenAI</option>
-              <option value="gemini">Google Gemini</option>
-              <option value="compatible">OpenAI-compatible</option>
+              {Object.keys(PROVIDERS).map((value) => (
+                <option value={value}>{PROVIDERS[value]}</option>
+              ))}
             </select>
             <Icon name="fas fa-sort" className="Select-caret" />
           </span>
+        </div>
+        {/* The key sits with the provider it belongs to, and saves on its own:
+            it goes to its own endpoint, never through Save Changes. */}
+        <div className="Form-group LinkRobinsSupportAdmin-key">
+          <label for="support-provider-key">
+            {app.translator.trans('linkrobins-support.admin.chat.key', { provider: PROVIDERS[current] || current })}
+          </label>
+          <p className="helpText LinkRobinsSupportAdmin-keyState">
+            {keyState === 'env' ? label('key_state_env') : keyState === 'stored' ? label('key_state_stored') : label('key_state_none')}
+          </p>
+          <div className="LinkRobinsSupportAdmin-keyRow">
+            <input
+              id="support-provider-key"
+              className="FormControl"
+              type="password"
+              autocomplete="new-password"
+              value={this.chatKey}
+              oninput={(event: Event) => {
+                this.chatKey = (event.target as HTMLInputElement).value;
+              }}
+            />
+            <Button type="button" className="Button" disabled={this.savingKey || !this.chatKey.trim()} onclick={() => this.saveKey(current, false)}>
+              {label('save_key')}
+            </Button>
+            {keyState === 'stored' ? (
+              <Button
+                type="button"
+                className="Button Button--link"
+                disabled={this.savingKey}
+                onclick={() => {
+                  if (window.confirm(extractText(label('confirm')))) this.saveKey(current, true);
+                }}
+              >
+                {label('remove_key')}
+              </Button>
+            ) : null}
+          </div>
+          <p className="helpText">{label('key_help')}</p>
         </div>
         {field('model', 'text')}
         {anthropic
@@ -214,38 +259,6 @@ export default class SupportAdminPage extends ExtensionPage {
         )}
         {field('sensitive_extra', 'textarea', { help: label('sensitive_extra_help') })}
         <div className="Form-group Form-controls">{this.submitButton()}</div>
-        <div className="Form-group">
-          <label for="support-provider-key">
-            {label('key')} ({current})
-          </label>
-          <p className="helpText LinkRobinsSupportAdmin-keyState">
-            {keyState === 'env' ? label('key_state_env') : keyState === 'stored' ? label('key_state_stored') : label('key_state_none')}
-          </p>
-          <p className="helpText">{label('key_help')}</p>
-          <input
-            id="support-provider-key"
-            className="FormControl"
-            type="password"
-            autocomplete="new-password"
-            value={this.chatKey}
-            oninput={(event: Event) => {
-              this.chatKey = (event.target as HTMLInputElement).value;
-            }}
-          />
-          <Button type="button" className="Button" disabled={this.savingKey || !this.chatKey.trim()} onclick={() => this.saveKey(current, false)}>
-            {label('save_key')}
-          </Button>{' '}
-          <Button
-            type="button"
-            className="Button"
-            disabled={this.savingKey}
-            onclick={() => {
-              if (window.confirm(extractText(label('confirm')))) this.saveKey(current, true);
-            }}
-          >
-            {label('remove_key')}
-          </Button>
-        </div>
       </div>
     );
   }
