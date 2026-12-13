@@ -162,20 +162,24 @@ export default class SupportAdminPage extends ExtensionPage {
         ) : null}
         <div className="Form-group">
           <label for="chat-provider">{label('provider')}</label>
-          <select
-            id="chat-provider"
-            className="FormControl"
-            value={current}
-            onchange={(e: Event) => {
-              this.chatKey = '';
-              this.setting(provider)((e.target as HTMLSelectElement).value);
-            }}
-          >
-            <option value="anthropic">Anthropic</option>
-            <option value="openai">OpenAI</option>
-            <option value="gemini">Google Gemini</option>
-            <option value="compatible">OpenAI-compatible</option>
-          </select>
+          {/* Core's Select markup: FormControl hides the browser's arrow, the caret puts one back. */}
+          <span className="Select">
+            <select
+              id="chat-provider"
+              className="Select-input FormControl"
+              value={current}
+              onchange={(e: Event) => {
+                this.chatKey = '';
+                this.setting(provider)((e.target as HTMLSelectElement).value);
+              }}
+            >
+              <option value="anthropic">Anthropic</option>
+              <option value="openai">OpenAI</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="compatible">OpenAI-compatible</option>
+            </select>
+            <Icon name="fas fa-sort" className="Select-caret" />
+          </span>
         </div>
         {field('model', 'text')}
         {anthropic

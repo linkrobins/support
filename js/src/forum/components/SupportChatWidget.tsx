@@ -595,22 +595,26 @@ export default class SupportChatWidget extends Component<any> {
 
         <div className="Form-group">
           <label htmlFor="LinkRobinsSupportChat-ticket-category">{app.translator.trans('linkrobins-support.forum.chat.ticket_category')}</label>
-          <select
-            id="LinkRobinsSupportChat-ticket-category"
-            className="FormControl"
-            value={this.ticketCategoryId}
-            disabled={this.ticketSaving}
-            onchange={(e: any) => {
-              this.ticketCategoryId = e.target.value;
-            }}
-          >
-            <option value="">{app.translator.trans('linkrobins-support.forum.chat.ticket_category_choose')}</option>
-            {(this.categories || []).map((category: any) => (
-              <option value={String(category.id())} key={'category-' + category.id()}>
-                {category.name()}
-              </option>
-            ))}
-          </select>
+          {/* Core's Select markup: FormControl hides the browser's arrow, the caret puts one back. */}
+          <span className="Select">
+            <select
+              id="LinkRobinsSupportChat-ticket-category"
+              className="Select-input FormControl"
+              value={this.ticketCategoryId}
+              disabled={this.ticketSaving}
+              onchange={(e: any) => {
+                this.ticketCategoryId = e.target.value;
+              }}
+            >
+              <option value="">{app.translator.trans('linkrobins-support.forum.chat.ticket_category_choose')}</option>
+              {(this.categories || []).map((category: any) => (
+                <option value={String(category.id())} key={'category-' + category.id()}>
+                  {category.name()}
+                </option>
+              ))}
+            </select>
+            <Icon name="fas fa-sort" className="Select-caret" />
+          </span>
         </div>
 
         <div className="Form-group">
