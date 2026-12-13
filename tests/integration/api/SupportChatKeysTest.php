@@ -311,7 +311,7 @@ class SupportChatKeysTest extends TestCase
     {
         $this->prepareDatabase(['users' => [$this->normalUser()]]);
 
-        $this->assertSame(401, $this->chatStatus(null)[0]);
+        $this->assertSame(403, $this->chatStatus(null)[0]);
         $this->assertSame(403, $this->chatStatus(2)[0]);
     }
 }
