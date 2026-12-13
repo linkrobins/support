@@ -263,6 +263,37 @@ export default class SupportAdminPage extends ExtensionPage {
     );
   }
 
+  onsaved() {
+    super.onsaved();
+    // The model, provider and prices may have changed what the chat still lacks.
+    this.refreshChatStatus();
+  }
+
+  /**
+   * Re-read the key states and what the chat's AI still lacks. The page load
+   * computes them once; without this the "still missing" notice keeps
+   * listing what was just saved until a reload.
+   */
+  private refreshChatStatus() {
+    app
+      .request<{ keyStates: Record<string, string>; missing: string[] }>({
+        method: 'GET',
+        url: app.forum.attribute('apiUrl') + '/linkrobins-support-chat-status',
+        errorHandler: () => {},
+      })
+      .then((status) => {
+        const settings = app.data.settings as Record<string, string>;
+        Object.entries(status.keyStates || {}).forEach(([provider, state]) => {
+          settings['linkrobins-support.chat_key_state_' + provider] = state;
+        });
+        settings['linkrobins-support.chat_missing'] = (status.missing || []).join(',');
+        m.redraw();
+      })
+      .catch(() => {
+        // Keep what the page loaded with; a reload shows the current state.
+      });
+  }
+
   private async saveKey(provider: string, remove: boolean) {
     this.savingKey = true;
     try {
@@ -277,6 +308,7 @@ export default class SupportAdminPage extends ExtensionPage {
       const stateKey = 'linkrobins-support.chat_key_state_' + provider;
       if (settings[stateKey] !== 'env') settings[stateKey] = remove ? '' : 'stored';
       app.alerts.show({ type: 'success' }, app.translator.trans('linkrobins-support.admin.chat.saved'));
+      this.refreshChatStatus();
     } catch {
       app.alerts.show({ type: 'error' }, app.translator.trans('linkrobins-support.admin.chat.failed'));
     } finally {
