@@ -208,6 +208,8 @@ class SupportCategoryResource extends AbstractDatabaseResource
                 ->writable(fn (SupportCategory $cat, FlarumContext $context) => $context->getActor()->can('manageCategories')),
 
             Schema\Integer::make('ticketCount')
+                // Staff and the admin pages only; the category list is open to anyone starting a ticket.
+                ->visible(fn (SupportCategory $cat, FlarumContext $context) => SupportAbilities::isStaff($context->getActor()))
                 ->get(fn (SupportCategory $cat) => (int) ($cat->tickets_count ?? $cat->tickets()->count())),
 
             Schema\DateTime::make('createdAt')

@@ -120,7 +120,7 @@ class SupportChatAiTest extends TestCase
     #[Test]
     public function the_cost_of_an_answer_is_added_to_this_months_spend(): void
     {
-        $this->seed();
+        $this->seed([ChatBudget::VISITOR_KEY => '0']);
         $this->fake(fn () => new ChatCompletion('Sure.', 0.25));
 
         $this->ask('how do I reply to a post');
@@ -276,6 +276,43 @@ class SupportChatAiTest extends TestCase
         $this->assertNull($a['aiAnswer']);
         $this->assertSame('Post a reply', $a['articles'][0]['title']);
         $this->assertSame([], $fake->calls);
+    }
+
+    #[Test]
+    public function one_visitor_is_stopped_at_the_daily_cap_and_others_are_not(): void
+    {
+        $this->seed([ChatBudget::VISITOR_KEY => '0.25']);
+        $fake = $this->fake(fn () => new ChatCompletion('Ok.', 0.25));
+
+        $this->assertSame('Ok.', $this->ask('how do I reply to a post')['aiAnswer']);
+        $this->assertNull($this->ask('how do I reply to a post')['aiAnswer'], 'the same member is capped for the day');
+        $this->assertCount(1, $fake->calls);
+
+        $budget = $this->app()->getContainer()->make(ChatBudget::class);
+        $this->assertTrue($budget->hasRoom('user:99'), 'another visitor is unaffected');
+        $this->assertFalse($budget->hasRoom('user:2'));
+    }
+
+    #[Test]
+    public function a_visitor_cap_of_zero_means_no_per_visitor_cap(): void
+    {
+        $this->seed([ChatBudget::VISITOR_KEY => '0']);
+        $fake = $this->fake(fn () => new ChatCompletion('Ok.', 0.25));
+
+        $this->assertSame('Ok.', $this->ask('how do I reply to a post')['aiAnswer']);
+        $this->assertSame('Ok.', $this->ask('how do I reply to a post')['aiAnswer']);
+        $this->assertCount(2, $fake->calls);
+
+        $budget = $this->app()->getContainer()->make(ChatBudget::class);
+        $this->assertSame(0.0, $budget->visitorLimitUsd());
+    }
+
+    #[Test]
+    public function the_visitor_cap_defaults_to_a_quarter_dollar(): void
+    {
+        $this->seed([ChatBudget::VISITOR_KEY => '']);
+
+        $this->assertSame(0.25, $this->app()->getContainer()->make(ChatBudget::class)->visitorLimitUsd());
     }
 
     #[Test]

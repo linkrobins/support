@@ -63,7 +63,7 @@ PROMPT;
      * @param mixed $history what the browser sent: a list of {role: user|assistant, text: string}, oldest first
      * @return array{text: string, sources: list<array{title: string, path: string}>}|null null = use the article list
      */
-    public function answer(string $question, mixed $history, User $actor): ?array
+    public function answer(string $question, mixed $history, User $actor, ?string $visitor = null): ?array
     {
         // 1. Sensitive topics never reach the model, on this message or any message in the history.
         if ($question === '' || $this->sensitive->matches($question)) {
@@ -71,7 +71,7 @@ PROMPT;
         }
 
         // 2. Is there a model, and money left this month? Both are cheap to check, so do them before searching.
-        if (! $this->settings->get('linkrobins-support.chat_ai') || ! $this->model->available() || ! $this->budget->hasRoom()) {
+        if (! $this->settings->get('linkrobins-support.chat_ai') || ! $this->model->available() || ! $this->budget->hasRoom($visitor)) {
             return null;
         }
 
@@ -101,14 +101,14 @@ PROMPT;
             $completion = $this->model->complete($this->system($articles, $posts, $actor), $messages, self::MAX_TOKENS);
         } catch (\Throwable $e) {
             if ($e instanceof ChatModelFailure) {
-                $this->recordSpend($e->costUsd);
+                $this->recordSpend($e->costUsd, $visitor);
             }
             $this->log->warning('Support chat AI fell back to articles: ' . $e::class);
 
             return null;
         }
 
-        $this->recordSpend($completion->costUsd);
+        $this->recordSpend($completion->costUsd, $visitor);
 
         $text = trim($completion->text);
         if ($text === '') {
@@ -126,10 +126,10 @@ PROMPT;
     }
 
     /** Bookkeeping must never take the chat down: a broken spend row costs the estimate, not the answer. */
-    private function recordSpend(float $usd): void
+    private function recordSpend(float $usd, ?string $visitor = null): void
     {
         try {
-            $this->budget->record($usd);
+            $this->budget->record($usd, $visitor);
         } catch (\Throwable $e) {
             $this->log->warning('Support chat spend not recorded: ' . $e::class);
         }

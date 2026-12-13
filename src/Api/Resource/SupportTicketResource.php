@@ -163,6 +163,7 @@ class SupportTicketResource extends AbstractDatabaseResource
             Schema\Str::make('firstPost')
                 ->writableOnCreate()
                 ->requiredOnCreate()
+                ->maxLength(63000)
                 ->visible(false)
                 ->set(fn () => null),
 

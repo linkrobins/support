@@ -321,6 +321,7 @@ return [
         ->default('linkrobins-support.chat_ai', '0')
         ->default('linkrobins-support.chat_provider', 'anthropic')
         ->default('linkrobins-support.chat_ai_budget_usd', '5.00')
+        ->default('linkrobins-support.chat_ai_visitor_daily_usd', '0.25')
         ->default('linkrobins-support.chat_effort', '')
         ->default('linkrobins-support.chat_us_only', '0')
         // Each group of sensitive topics is handed to a person unless switched off.
