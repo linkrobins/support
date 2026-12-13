@@ -279,7 +279,7 @@ class SupportChatKeysTest extends TestCase
         $this->assertEqualsWithDelta(0.00028, $result->costUsd, 1e-12);
     }
     /** @return array{0: int, 1: array<string, mixed>|null} */
-    private function status(?int $actor): array
+    private function chatStatus(?int $actor): array
     {
         $response = $this->send($this->request('GET', '/api/linkrobins-support-chat-status', $actor ? ['authenticatedAs' => $actor] : []));
 
@@ -293,14 +293,14 @@ class SupportChatKeysTest extends TestCase
             $this->setting('linkrobins-support.chat_' . $k, $v);
         }
 
-        [$code, $before] = $this->status(1);
+        [$code, $before] = $this->chatStatus(1);
         $this->assertSame(200, $code);
         $this->assertSame(['key'], $before['missing']);
         $this->assertSame('', $before['keyStates']['openai']);
 
         $this->save('openai', 'sk-test-plain-key');
 
-        [, $after] = $this->status(1);
+        [, $after] = $this->chatStatus(1);
         $this->assertSame([], $after['missing']);
         $this->assertSame('stored', $after['keyStates']['openai']);
         $this->assertStringNotContainsString('sk-test-plain-key', json_encode($after));
@@ -311,7 +311,7 @@ class SupportChatKeysTest extends TestCase
     {
         $this->prepareDatabase(['users' => [$this->normalUser()]]);
 
-        $this->assertSame(401, $this->status(null)[0]);
-        $this->assertSame(403, $this->status(2)[0]);
+        $this->assertSame(401, $this->chatStatus(null)[0]);
+        $this->assertSame(403, $this->chatStatus(2)[0]);
     }
 }
