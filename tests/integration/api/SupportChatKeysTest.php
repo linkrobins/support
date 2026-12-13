@@ -10,6 +10,7 @@
 namespace LinkRobins\Support\Tests\integration\api;
 
 use Flarum\Settings\Event\Deserializing;
+use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -27,6 +28,8 @@ use PHPUnit\Framework\Attributes\Test;
  */
 class SupportChatKeysTest extends TestCase
 {
+    use RetrievesAuthorizedUsers;
+
     public function setUp(): void
     {
         parent::setUp();
@@ -274,5 +277,41 @@ class SupportChatKeysTest extends TestCase
         $this->assertArrayNotHasKey('output_config', $body);
         $this->assertArrayNotHasKey('inference_geo', $body);
         $this->assertEqualsWithDelta(0.00028, $result->costUsd, 1e-12);
+    }
+    /** @return array{0: int, 1: array<string, mixed>|null} */
+    private function status(?int $actor): array
+    {
+        $response = $this->send($this->request('GET', '/api/linkrobins-support-chat-status', $actor ? ['authenticatedAs' => $actor] : []));
+
+        return [$response->getStatusCode(), json_decode((string) $response->getBody(), true)];
+    }
+
+    #[Test]
+    public function the_chat_status_follows_a_saved_key_without_a_reload(): void
+    {
+        foreach (['provider' => 'openai', 'model' => 'demo', 'input_price' => '2', 'output_price' => '4'] as $k => $v) {
+            $this->setting('linkrobins-support.chat_' . $k, $v);
+        }
+
+        [$code, $before] = $this->status(1);
+        $this->assertSame(200, $code);
+        $this->assertSame(['key'], $before['missing']);
+        $this->assertSame('', $before['keyStates']['openai']);
+
+        $this->save('openai', 'sk-test-plain-key');
+
+        [, $after] = $this->status(1);
+        $this->assertSame([], $after['missing']);
+        $this->assertSame('stored', $after['keyStates']['openai']);
+        $this->assertStringNotContainsString('sk-test-plain-key', json_encode($after));
+    }
+
+    #[Test]
+    public function only_admins_can_read_the_chat_status(): void
+    {
+        $this->prepareDatabase(['users' => [$this->normalUser()]]);
+
+        $this->assertSame(401, $this->status(null)[0]);
+        $this->assertSame(403, $this->status(2)[0]);
     }
 }

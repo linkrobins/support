@@ -68,6 +68,7 @@ return [
 
     (new Extend\Routes('api'))
         ->post('/linkrobins-support-chat-key', 'linkrobins-support.chat-key', \LinkRobins\Support\Api\Controller\ChatKeyController::class)
+        ->get('/linkrobins-support-chat-status', 'linkrobins-support.chat-status', \LinkRobins\Support\Api\Controller\ChatStatusController::class)
         ->post('/linkrobins-support-chat', 'linkrobins-support.chat', SupportChatController::class)
         ->get('/linkrobins-support-staff', 'linkrobins-support.staff', \LinkRobins\Support\Api\Controller\ListStaffController::class)
         ->post('/linkrobins-support-tickets/{id}/read', 'linkrobins-support.tickets.read', \LinkRobins\Support\Api\Controller\MarkTicketReadController::class)
@@ -301,11 +302,11 @@ return [
             $event->settings['linkrobins-support.chat_missing'] = '';
 
             try {
-                $keys = resolve(\LinkRobins\Support\Ai\ProviderKeys::class);
-                foreach (\LinkRobins\Support\Ai\ProviderKeys::PROVIDERS as $provider) {
-                    $event->settings['linkrobins-support.chat_key_state_' . $provider] = (string) $keys->source($provider);
+                $status = resolve(\LinkRobins\Support\Ai\ChatStatus::class)->toArray();
+                foreach ($status['keyStates'] as $provider => $state) {
+                    $event->settings['linkrobins-support.chat_key_state_' . $provider] = $state;
                 }
-                $event->settings['linkrobins-support.chat_missing'] = implode(',', resolve(\LinkRobins\Support\Ai\ProviderChatModel::class)->missing());
+                $event->settings['linkrobins-support.chat_missing'] = implode(',', $status['missing']);
             } catch (\Throwable) {
                 // The admin page still loads; it just cannot say what is missing.
             }
