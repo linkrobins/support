@@ -196,6 +196,7 @@ export default class SupportAdminPage extends ExtensionPage {
         {field('output_price', 'text')}
         <p className="helpText">{label('prices_help')}</p>
         {field('ai_budget_usd', 'text')}
+        {field('ai_visitor_daily_usd', 'text')}
         <h4>{label('sensitive_heading')}</h4>
         <p className="helpText">{label('sensitive_help')}</p>
         {['payments', 'security', 'account'].map((group) =>

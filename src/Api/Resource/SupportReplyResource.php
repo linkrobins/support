@@ -125,6 +125,7 @@ class SupportReplyResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('content')
                 ->writable()
+                ->maxLength(63000)
                 ->set(function (SupportReply $reply, $value, FlarumContext $context) {
                     if (! is_string($value)) {
                         $reply->content = '';

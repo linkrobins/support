@@ -118,4 +118,18 @@ class CreateTicketTest extends TestCase
         $this->assertNotNull($reply, 'Expected a first reply to be created alongside the ticket.');
         $this->assertStringContainsString('It will not turn on.', $reply->content);
     }
+
+    #[Test]
+    public function an_oversized_opening_message_is_rejected(): void
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/linkrobins-support-tickets', [
+                'authenticatedAs' => 2,
+                'json' => $this->ticketBody(['subject' => 'Big', 'firstPost' => str_repeat('a', 63001)]),
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(0, $this->database()->table('linkrobins_support_tickets')->count());
+    }
 }

@@ -307,7 +307,7 @@ class SupportChatHardeningTest extends TestCase
         $this->seed();
         $container = $this->app()->getContainer();
         $container->instance(ChatBudget::class, new class($container->make('flarum.settings'), $container->make('db.connection')) extends ChatBudget {
-            public function record(float $usd): void
+            public function record(float $usd, ?string $visitor = null): void
             {
                 throw new \RuntimeException('database is gone sk-secret');
             }
