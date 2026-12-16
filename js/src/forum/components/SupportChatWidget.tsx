@@ -3,11 +3,14 @@ import Component from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
 import Icon from 'flarum/common/components/Icon';
 import Link from 'flarum/common/components/Link';
+import LinkButton from 'flarum/common/components/LinkButton';
+import Dropdown from 'flarum/common/components/Dropdown';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import extractText from 'flarum/common/utils/extractText';
 import { BASE_PATH, basePath, isGuest, readForumAttribute } from '../utils/helpers';
 import { canCreateSupportTicket } from '../utils/permissions';
 import { createTicket, loadCategories } from '../utils/api';
+import supportChatSurfaces, { type SupportChatSurface, type SupportChatMenuItem } from '../supportChatSurface';
 
 interface Article {
   id: string;
@@ -187,10 +190,84 @@ export default class SupportChatWidget extends Component<any> {
   _panelEl: HTMLElement | null = null;
   /** Set when the person opens the chat or comes back to it, so the message box takes the cursor; never on a reload. */
   _wantFocus = false;
+  private surface?: SupportChatSurface;
+  private surfaceContext?: unknown;
+  private ticketFromSurface = false;
+  private detachSurface?: () => void;
 
   oninit(vnode: any) {
     super.oninit(vnode);
     this._restore();
+    this.detachSurface = supportChatSurfaces.attach({
+      openSurface: (surface, context) => {
+        this.open = true;
+        this.mode = 'chat';
+        this._activateSurface(surface, context);
+        this._save();
+        m.redraw();
+      },
+      redraw: () => m.redraw(),
+    });
+  }
+
+  onremove(vnode: any) {
+    this.detachSurface?.();
+    this._notifySurfaceClose();
+    super.onremove(vnode);
+  }
+
+  _activateSurface(surface: SupportChatSurface, context?: unknown) {
+    if (this.surface !== surface) this._notifySurfaceClose();
+    this.surface = surface;
+    this.surfaceContext = context;
+    try {
+      surface.onOpen?.(context);
+    } catch {
+      this._notifySurfaceClose();
+    }
+  }
+
+  _notifySurfaceClose() {
+    const surface = this.surface;
+    this.surface = undefined;
+    this.surfaceContext = undefined;
+    try {
+      surface?.onClose?.();
+    } catch {
+      // A failed clean-up must not prevent closing the widget.
+    }
+  }
+
+  _activeSurface() {
+    if (this.surface && !supportChatSurfaces.isAvailable(this.surface)) this._notifySurfaceClose();
+    if (!this.surface && this.mode === 'chat') {
+      const next = supportChatSurfaces.preferred();
+      if (next) this._activateSurface(next);
+    }
+    return this.surface;
+  }
+
+  _surfaceMenu(): SupportChatMenuItem[] {
+    try {
+      const items = this.surface?.menuItems?.();
+      return Array.isArray(items) ? items : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Only the ticket form is shared. Its fields always start blank for a companion. */
+  _openTicketFromSurface(surface: SupportChatSurface) {
+    if (!this.open || this.surface !== surface || !supportChatSurfaces.isAvailable(surface) || !this._canOpenTicket(isGuest())) return;
+    this.ticketFromSurface = true;
+    this.mode = 'ticket';
+    this.createdTicketId = null;
+    this.ticketError = null;
+    this.ticketSubject = '';
+    this.ticketBody = '';
+    this.ticketCategoryId = this.categories?.length === 1 ? String(this.categories[0].id()) : '';
+    this._loadCategories();
+    m.redraw();
   }
 
   /** Where this tab keeps the chat, per signed-in person, so a reload shows the same conversation. */
@@ -214,7 +291,7 @@ export default class SupportChatWidget extends Component<any> {
         if (this.open) {
           this._scrollToBottom();
           // Restored open with nothing said yet: the panel would otherwise show no suggestions.
-          if (!this.messages.length) this._loadSuggestions();
+          if (!this.messages.length && !supportChatSurfaces.preferred()) this._loadSuggestions();
         }
       }
     } catch (e) {
@@ -284,6 +361,19 @@ export default class SupportChatWidget extends Component<any> {
   }
 
   _renderPanel(guest: boolean) {
+    const surface = this._activeSurface();
+    const menuItems = (this.mode === 'chat' ? this._surfaceMenu() : []).map((item) => (
+      <Button key={'surface-' + item.key} icon={item.icon} className={item.className || 'Button'} onclick={item.onclick}>
+        {item.label}
+      </Button>
+    ));
+    if (!guest && menuItems.length) {
+      menuItems.push(
+        <LinkButton key="tickets" icon="fas fa-ticket-alt" href={basePath() + BASE_PATH} onclick={() => this._toggleOpen(false)}>
+          {app.translator.trans('linkrobins-support.forum.chat.my_tickets')}
+        </LinkButton>
+      );
+    }
     return (
       <section
         id="LinkRobinsSupportChat-panel"
@@ -307,11 +397,22 @@ export default class SupportChatWidget extends Component<any> {
             <span>{app.translator.trans('linkrobins-support.forum.chat.title')}</span>
           </div>
           <div className="LinkRobinsSupportChat-headerActions">
-            {!guest && (
+            {!guest && !menuItems.length && (
               <Link className="LinkRobinsSupportChat-ticketsLink" href={basePath() + BASE_PATH}>
                 {app.translator.trans('linkrobins-support.forum.chat.my_tickets')}
               </Link>
             )}
+            {surface && menuItems.length > 0 ? (
+              <Dropdown
+                className="LinkRobinsSupportChat-headerMenu"
+                buttonClassName="Button--icon LinkRobinsSupportChat-menuToggle"
+                menuClassName="Dropdown-menu--right"
+                icon="fas fa-ellipsis-vertical"
+                accessibleToggleLabel={extractText(app.translator.trans('linkrobins-support.forum.chat.menu'))}
+              >
+                {menuItems}
+              </Dropdown>
+            ) : null}
             <button
               type="button"
               className="LinkRobinsSupportChat-close"
@@ -323,7 +424,25 @@ export default class SupportChatWidget extends Component<any> {
           </div>
         </header>
 
-        {this.mode === 'ticket' ? this._renderTicket(guest) : this._renderChat(guest)}
+        {surface ? (
+          <>
+            <div className="LinkRobinsSupportChat-panelBody" style={{ display: this.mode === 'ticket' ? 'none' : undefined }}>
+              {m(surface.component, {
+                key: surface.id,
+                context: this.surfaceContext,
+                openTicket: this._canOpenTicket(guest) ? () => this._openTicketFromSurface(surface) : undefined,
+                close: () => {
+                  if (this.open && this.surface === surface) this._toggleOpen(false);
+                },
+              })}
+            </div>
+            {this.mode === 'ticket' ? this._renderTicket(guest) : null}
+          </>
+        ) : this.mode === 'ticket' ? (
+          this._renderTicket(guest)
+        ) : (
+          this._renderChat(guest)
+        )}
       </section>
     );
   }
@@ -589,7 +708,11 @@ export default class SupportChatWidget extends Component<any> {
           this._submitTicket();
         }}
       >
-        <p className="LinkRobinsSupportChat-intro">{app.translator.trans('linkrobins-support.forum.chat.ticket_intro')}</p>
+        <p className="LinkRobinsSupportChat-intro">
+          {app.translator.trans(
+            this.ticketFromSurface ? 'linkrobins-support.forum.chat.ticket_intro_blank' : 'linkrobins-support.forum.chat.ticket_intro'
+          )}
+        </p>
 
         {this.ticketError && <div className="Alert Alert--danger">{this._ticketErrorMessage()}</div>}
 
@@ -678,10 +801,12 @@ export default class SupportChatWidget extends Component<any> {
   _toggleOpen(returnFocus = true) {
     this.open = !this.open;
     if (this.open) {
-      this._loadSuggestions();
+      if (!this._activeSurface()) this._loadSuggestions();
       this._scrollToBottom();
       this._wantFocus = true;
       this._focusInput();
+    } else {
+      this._notifySurfaceClose();
     }
     this._save();
     m.redraw();
@@ -810,6 +935,7 @@ export default class SupportChatWidget extends Component<any> {
   }
 
   _startTicket() {
+    this.ticketFromSurface = false;
     this.mode = 'ticket';
     this.createdTicketId = null;
     this.ticketError = null;
@@ -880,6 +1006,10 @@ export default class SupportChatWidget extends Component<any> {
   }
 
   _resetChat() {
+    if (this.surface) {
+      this._backToChat();
+      return;
+    }
     this._wantFocus = true;
     this.mode = 'chat';
     this.createdTicketId = null;

@@ -11,10 +11,14 @@ import { installRealtime } from './utils/live';
 import { showNavInSidebar, showNavInAccountMenu, readForumAttribute, showError } from './utils/helpers';
 import { clearTargetOnModalClose } from './utils/guestAction';
 import { ticketTypes } from '../common/ticketTypes';
+import supportChat from './supportChatSurface';
 import SupportChatWidget from './components/SupportChatWidget';
 import addSupportSearch from './addSupportSearch';
 
 export { default as extend } from './extend';
+
+// Expose the registration hook before initializers run, in either extension load order.
+app.supportChat = supportChat;
 
 app.initializers.add('linkrobins-support', () => {
   app.support = { ticketTypes };
@@ -22,7 +26,10 @@ app.initializers.add('linkrobins-support', () => {
   installComposerControls();
 
   app.beforeMount(() => {
-    if (!readForumAttribute('supportChatEnabled') || (!app.session.user && !readForumAttribute('supportChatGuests'))) return;
+    if (!readForumAttribute('supportChatEnabled') || (!app.session.user && !readForumAttribute('supportChatGuests'))) {
+      delete app.supportChat;
+      return;
+    }
     if (document.getElementById('linkrobins-support-chat')) return;
     const mount = document.createElement('div');
     mount.id = 'linkrobins-support-chat';
