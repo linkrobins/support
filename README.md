@@ -271,6 +271,34 @@ Prompt-cache usage that Anthropic reports (`cache_read_input_tokens`, `cache_cre
 
 **Upgrading and removing.** The chat adds no tables and nothing changes on upgrade: it stays off until you turn it on. It needs the optional wiki (a version that offers published articles and FAQs) or selected discussion tags (Flarum Tags) only for those sources; without them the chat answers from whatever else is available, or offers a ticket. Uninstalling the extension removes the chat's settings, a stored provider key included. A key kept in the server environment is yours to remove.
 
+### Using another chat component inside Support
+
+An optional forum extension can use the existing launcher, header and ticket form with its own Mithril conversation component. Without an eligible component, Support keeps its normal chat. A companion can register during initialization in either extension load order.
+
+```ts
+import app from 'flarum/forum/app';
+import Conversation from './Conversation';
+
+app.initializers.add('acme-conversation', () => {
+  const chat = app.supportChat;
+  if (typeof chat?.registerSurface !== 'function') return;
+
+  chat.registerSurface({
+    id: 'acme-conversation',
+    component: Conversation,
+    available: () => !!app.session.user && !!app.forum.attribute('acmeConversationEnabled'),
+  });
+});
+```
+
+- Use a unique ID. Registration returns a function that removes the component. If several components are available, the lowest numeric `priority` wins (default 100), with ties sorted by ID.
+- Call `app.supportChat?.open('acme-conversation', context)` from an existing page. The method returns false for an unknown or unavailable component. If the widget has yet to mount, it rechecks availability before opening. Check that chat is enabled before showing a launcher.
+- The component receives `context`, `close()` and, when the user can create tickets, `openTicket()`. Support starts the ticket with an empty subject and message. The component stays mounted while the form is open so **Back** can return to the conversation.
+- Use optional `onOpen(context)` and `onClose()` callbacks for lifecycle events. Release temporary state and cancel requests on close or unmount. An optional `menuItems()` callback can supply header actions with a unique `key`, a translated `label`, an `onclick` handler and an optional `icon`.
+- The companion owns its messages, storage, requests and privacy disclosures. Support does not save the supplied context or copy companion messages into a ticket. Check permissions on the server for each request. The client-side `available()` check controls display only.
+
+Run the registry tests from `js` with `node --experimental-strip-types --test tests/*.mjs` on Node 22.13 or newer.
+
 ## Forum UI
 
 Users see:
